@@ -117,6 +117,7 @@ socket.on("call:incoming", (incoming) => {
 function endLocally(message) {
   const previous = call;
   call = null;
+  element("peer-recording").textContent = "";
   previous?.rtc?.close();
   if (recording?.recorder.state !== "inactive") recording?.recorder.stop();
   localVideo.srcObject?.getTracks().forEach((track) => track.stop());
@@ -205,6 +206,16 @@ socket.on("call:accepted", ({ id }) => {
 socket.on("call:signal", (signal) => {
   const session = call;
   if (session?.id !== signal.id || !session.signaling) return;
+  if (signal.recordingState) {
+    const messages = {
+      recording: " is recording this call’s audio.",
+      paused: " paused audio recording.",
+      stopped: " stopped audio recording.",
+    };
+    const message = messages[signal.recordingState];
+    if (message) element("peer-recording").textContent = session.peer.name + message;
+    return;
+  }
   if (typeof signal.cameraOff === "boolean") {
     session.remoteCameraOff = signal.cameraOff;
     render();
@@ -247,7 +258,14 @@ element("record").onclick = () => {
   }
   if (!localVideo.srcObject || !remoteVideo.srcObject) return;
   try {
+    const session = call;
     recording = createRecording([localVideo.srcObject, remoteVideo.srcObject]);
+    const announce = (recordingState) => {
+      if (call === session) socket.emit("call:signal", { id: session.id, recordingState });
+    };
+    announce("recording");
+    recording.recorder.onpause = () => announce("paused");
+    recording.recorder.onresume = () => announce("recording");
     element("record").querySelector("span").textContent = "Stop recording";
     element("pause").hidden = false;
     element("pause").querySelector("span").textContent = "Pause";
@@ -261,6 +279,7 @@ element("record").onclick = () => {
       element("transcript").textContent = "";
       element("recording-result").hidden = false;
     }).catch(() => notice("The recording could not be saved.")).finally(() => {
+      announce("stopped");
       recording = null;
       element("record").querySelector("span").textContent = "Record";
       element("pause").hidden = true;

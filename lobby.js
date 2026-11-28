@@ -96,6 +96,8 @@ export function attachLobby(io, profiles, iceServers) {
       const peer = call.caller === sender ? call.callee : call.caller;
       if (data.description?.type === (sender === call.caller ? "offer" : "answer")) {
         sockets.get(peer)?.emit("call:signal", { id: call.id, description: data.description });
+      } else if (["recording", "paused", "stopped"].includes(data.recordingState)) {
+        sockets.get(peer)?.emit("call:signal", { id: call.id, recordingState: data.recordingState });
       } else if (typeof data.cameraOff === "boolean") {
         sockets.get(peer)?.emit("call:signal", { id: call.id, cameraOff: data.cameraOff });
       } else if (data.candidate && typeof data.candidate.candidate === "string") {
