@@ -1,2 +1,4 @@
 /node_modules
 /.env
+/.profiles.json
+/.profiles.json.tmp

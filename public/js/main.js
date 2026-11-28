@@ -1,283 +1,303 @@
-import { AudioRecorder } from "./audioRecorder.js";
+import { createRecording } from "./audioRecorder.js";
+import { createPeer, openMedia } from "./peerCall.js";
+import { createRingtone } from "./ringtone.js";
+import { element, initials, showCall, showContacts } from "./view.js";
 
 const socket = io();
-const element = (id) => document.getElementById(id);
-const localVideo = element("localVideo");
-const remoteVideo = element("remoteVideo");
-const target = element("targetSocketId");
-const status = element("status");
-const recordBtn = element("recordBtn");
-const pauseBtn = element("pauseBtn");
-const resumeBtn = element("resumeBtn");
-const container = element("videoContainer");
-
-let call = null;
-let peers = [];
-let localStream = null;
-let remoteStream = null;
-let mediaRequest = null;
-let audioRecorder = null;
-let iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
-
-socket.on("iceConfig", (turn) => {
-  iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
-  if (turn?.url && turn.username && turn.credential) {
-    iceServers.push({ urls: turn.url, username: turn.username, credential: turn.credential });
-  }
+const profileDialog = element("profile-dialog");
+const profileForm = element("profile-form");
+const localVideo = element("local-video");
+const remoteVideo = element("remote-video");
+const profileKey = "relay-profile";
+const ringtone = createRingtone((enabled) => {
+  const button = element("sound");
+  button.querySelector("span").textContent = enabled ? "Ringtone enabled" : "Enable ringtone";
+  button.setAttribute("aria-pressed", String(enabled));
 });
+
+let profile;
+let contacts = [];
+let iceServers = [];
+let call;
+let starting = false;
+let signedIn = false;
+let recording;
+let recordingBlob;
+let downloadUrl;
+
+function notice(text) {
+  element("notice").textContent = text;
+}
 
 function render() {
-  const incoming = call?.phase === "incoming";
-  element("incoming").hidden = !incoming;
-  element("endCallBtn").style.display = call && !incoming ? "inline-block" : "none";
-  element("callBtn").style.display = call ? "none" : "inline-block";
-  element("callBtn").disabled = !socket.connected || !peers.includes(target.value.trim()) || target.value.trim() === socket.id;
-  target.disabled = Boolean(call);
-  recordBtn.disabled = !audioRecorder && !(call?.phase === "connected" && remoteStream);
-  const list = element("socketList");
-  list.replaceChildren();
-  for (const id of peers) {
-    const item = document.createElement("li");
-    if (id === socket.id) {
-      item.textContent = id + " (you)";
-    } else {
-      const button = document.createElement("button");
-      button.textContent = id;
-      button.disabled = Boolean(call);
-      button.onclick = () => { target.value = id; render(); element("callBtn").focus(); };
-      item.append(button);
+  element("connection").dataset.online = signedIn;
+  element("connection-text").textContent = signedIn ? "Connected" : socket.connected ? "Join workspace" : "Disconnected";
+  showContacts(contacts.filter(({ id }) => id !== profile?.id), !signedIn || Boolean(call) || starting, dial);
+  showCall(call, Boolean(recording || (call?.phase === "connected" && remoteVideo.srcObject)));
+  ringtone.setRinging(call?.phase === "incoming");
+}
+
+async function join(data) {
+  const submit = profileForm.querySelector("button");
+  submit.disabled = true;
+  try {
+    const response = await socket.timeout(8000).emitWithAck("profile:join", data);
+    if (response.error) {
+      if (!profileDialog.open) profileDialog.showModal();
+      element("profile-error").textContent = data.name ? response.error : "";
+      return;
     }
-    list.append(item);
+    ({ profile, iceServers, contacts } = response);
+    if (response.token) localStorage.setItem(profileKey, response.token);
+    signedIn = true;
+    const avatar = element("self");
+    avatar.textContent = initials(profile.name);
+    avatar.title = profile.name;
+    avatar.setAttribute("aria-label", profile.name);
+    avatar.hidden = false;
+    profileDialog.close();
+    notice("");
+  } catch {
+    if (!profileDialog.open) profileDialog.showModal();
+    element("profile-error").textContent = "Could not reach the workspace. Try again.";
+  } finally {
+    submit.disabled = false;
+    render();
   }
 }
 
-function updateDevices() {
-  for (const [kind, buttonId, iconId, on, off] of [
-    ["audio", "toggle-audio", "audio-icon", "Mute microphone", "Unmute microphone"],
-    ["video", "toggle-video", "video-icon", "Turn camera off", "Turn camera on"],
-  ]) {
-    const track = localStream?.getTracks().find((item) => item.kind === kind);
-    const button = element(buttonId);
-    button.disabled = !track;
-    button.setAttribute("aria-label", track?.enabled ? on : off);
-    element(iconId).className = "fas fa-" + (kind === "audio" ? "microphone" : "video") + (track?.enabled ? "" : "-slash");
-    button.onclick = () => { track.enabled = !track.enabled; updateDevices(); };
+socket.on("connect", () => {
+  const token = localStorage.getItem(profileKey);
+  if (token) join({ token });
+  else {
+    if (!profileDialog.open) profileDialog.showModal();
+    render();
+  }
+});
+
+profileForm.onsubmit = (event) => {
+  event.preventDefault();
+  ringtone.enable();
+  join({ name: element("name").value });
+};
+profileDialog.addEventListener("cancel", (event) => event.preventDefault());
+element("sound").onclick = () => ringtone.enable();
+element("search").oninput = render;
+
+socket.on("contacts", (list) => {
+  contacts = list;
+  render();
+});
+
+async function dial(peer) {
+  if (call || starting) return;
+  ringtone.enable();
+  starting = true;
+  notice("");
+  render();
+  try {
+    const response = await socket.timeout(5000).emitWithAck("call:start", peer.id);
+    if (response.error) notice(response.error);
+    else if (signedIn) call = { id: response.id, peer, caller: true, phase: "outgoing" };
+  } catch {
+    notice("Could not reach the contact. Try again.");
+  } finally {
+    starting = false;
+    render();
   }
 }
 
-async function getMedia() {
-  if (localStream) return localStream;
-  if (!mediaRequest) {
-    const request = navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    mediaRequest = request;
-    try {
-      const stream = await request;
-      if (mediaRequest !== request) {
-        stream.getTracks().forEach((track) => track.stop());
-        return null;
-      }
-      localVideo.srcObject = localStream = stream;
-      updateDevices();
-      return stream;
-    } finally {
-      if (mediaRequest === request) mediaRequest = null;
-    }
-  }
-  return mediaRequest;
-}
+socket.on("call:incoming", (incoming) => {
+  call = { ...incoming, phase: "incoming" };
+  notice(incoming.peer.name + " is calling.");
+  render();
+  element("accept").focus();
+});
 
-function signal(event, session, payload = {}) {
-  socket.emit(event, { to: session.peer, callId: session.id, ...payload });
-}
-
-function finish(message, notify = false) {
-  if (notify && call && socket.connected) signal("hang-up", call);
-  const pc = call?.pc;
+function endLocally(message) {
+  const previous = call;
   call = null;
-  pc?.close();
-  mediaRequest = null;
-  localStream?.getTracks().forEach((track) => track.stop());
-  localVideo.srcObject = localStream = null;
-  remoteVideo.srcObject = remoteStream = null;
-  container.classList.remove("call-active", "toggle-swapped");
-  status.textContent = message;
-  updateDevices();
+  previous?.rtc?.close();
+  if (recording?.recorder.state !== "inactive") recording?.recorder.stop();
+  localVideo.srcObject?.getTracks().forEach((track) => track.stop());
+  localVideo.srcObject = remoteVideo.srcObject = null;
+  notice(message);
   render();
 }
 
-async function negotiate(session) {
-  try {
-    const stream = await getMedia();
-    if (session !== call) return;
-    const pc = session.pc = new RTCPeerConnection({ iceServers });
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-    const initialCandidates = [];
-    let descriptionSent = false;
-    pc.onicecandidate = ({ candidate }) => {
-      if (call !== session || !candidate) return;
-      if (descriptionSent) signal("ice-candidate", session, { candidate });
-      else initialCandidates.push(candidate);
-    };
-    pc.ontrack = ({ streams }) => {
-      if (call !== session) return;
-      remoteVideo.srcObject = remoteStream = streams[0];
+socket.on("disconnect", (reason) => {
+  signedIn = false;
+  const message = reason === "io server disconnect"
+    ? "This profile was opened in another tab. Reload to use it here."
+    : "Disconnected. Reconnecting…";
+  contacts = contacts.map((contact) => ({ ...contact, status: "offline" }));
+  endLocally(message);
+});
+
+socket.on("call:ended", ({ id, reason, by }) => {
+  if (call?.id !== id) return;
+  const messages = {
+    declined: by === profile.id ? "You declined the call." : "Call declined.",
+    ended: "Call ended.",
+    failed: "Connection failed. Try calling again.",
+    offline: call.peer.name + " went offline.",
+    missed: "No answer from " + (call.caller ? call.peer.name : "you") + ".",
+  };
+  endLocally(call.failure || messages[reason]);
+});
+
+function fail(session, message) {
+  if (call !== session) return;
+  session.failure = message;
+  socket.emit("call:end", session.id, "failed");
+  endLocally(message);
+}
+
+async function connect(session) {
+  const stream = await openMedia();
+  if (call !== session) {
+    stream.getTracks().forEach((track) => track.stop());
+    return null;
+  }
+  localVideo.srcObject = stream;
+  session.rtc = createPeer({
+    stream,
+    iceServers,
+    send: (signal) => {
+      if (call === session) socket.emit("call:signal", { id: session.id, ...signal });
+    },
+    onRemoteStream(remote) {
+      if (call !== session || !remote) return;
+      remoteVideo.srcObject = remote;
+      const track = remote.getVideoTracks()[0];
+      track?.addEventListener("mute", render);
+      track?.addEventListener("unmute", render);
       render();
-    };
-    pc.onconnectionstatechange = () => {
+    },
+    onState(state) {
       if (call !== session) return;
-      if (pc.connectionState === "failed") finish("Connection failed. You can call again.", true);
-      if (pc.connectionState === "connected") {
+      if (state === "failed") fail(session, "Connection lost. Try calling again.");
+      if (state === "connected") {
         session.phase = "connected";
-        status.textContent = "In a call with " + session.peer;
-        container.classList.add("call-active");
+        socket.emit("call:connected", session.id);
+        notice("");
         render();
       }
-    };
-    if (session.offer) await applyRemote(session, session.offer);
-    const description = session.offer ? await pc.createAnswer() : await pc.createOffer();
-    await pc.setLocalDescription(description);
-    if (call !== session) return;
-    signal(description.type, session, { [description.type]: pc.localDescription });
-    descriptionSent = true;
-    for (const candidate of initialCandidates) signal("ice-candidate", session, { candidate });
-  } catch {
-    if (call === session) finish("Could not start the call. Check camera and microphone access and try again.", true);
-  }
+    },
+  });
+  render();
+  if (session.caller) await session.rtc.offer();
+  return session.rtc;
 }
 
-async function applyRemote(session, description) {
-  await session.pc.setRemoteDescription(description);
-  for (const candidate of session.candidates.splice(0)) await session.pc.addIceCandidate(candidate);
-}
-
-function matches(data) {
-  return call && data.from === call.peer && data.callId === call.id;
-}
-
-target.oninput = render;
-element("callBtn").onclick = () => {
-  if (call || element("callBtn").disabled) return;
-  call = { peer: target.value.trim(), id: crypto.randomUUID(), phase: "dialing", candidates: [] };
-  status.textContent = "Calling " + call.peer + "…";
-  render();
-  negotiate(call);
-};
-
-socket.on("offer", (data) => {
-  const session = { peer: data.from, id: data.callId, offer: data.offer, phase: "incoming", candidates: [] };
-  if (call) {
-    signal("hang-up", session, { reason: "busy" });
-    return;
-  }
-  call = session;
-  status.textContent = "Incoming call from " + call.peer;
-  render();
-});
-element("acceptBtn").onclick = () => {
-  if (call?.phase !== "incoming") return;
-  call.phase = "connecting";
-  status.textContent = "Connecting…";
-  render();
-  negotiate(call);
-};
-element("declineBtn").onclick = () => {
-  if (!call) return;
-  signal("hang-up", call, { reason: "declined" });
-  finish("Call declined.");
-};
-element("endCallBtn").onclick = () => finish("Call ended.", true);
-
-socket.on("answer", async (data) => {
-  if (!matches(data) || call.phase !== "dialing") return;
+socket.on("call:accepted", ({ id }) => {
+  if (call?.id !== id) return;
   const session = call;
   session.phase = "connecting";
-  status.textContent = "Connecting…";
-  try {
-    await applyRemote(session, data.answer);
-  } catch {
-    if (call === session) finish("Could not connect. Try calling again.", true);
-  }
-});
-socket.on("ice-candidate", async (data) => {
-  if (!matches(data) || !data.candidate) return;
-  if (!call.pc?.remoteDescription) call.candidates.push(data.candidate);
-  else {
-    try { await call.pc.addIceCandidate(data.candidate); }
-    catch (err) { console.warn("Could not add ICE candidate", err.name); }
-  }
-});
-socket.on("hang-up", (data) => {
-  if (matches(data)) finish(data.reason === "busy" ? "Participant is busy." : data.reason === "declined" ? "Call declined." : "Call ended.");
-});
-socket.on("socket-list", (ids) => {
-  peers = ids;
-  if (call && !ids.includes(call.peer)) finish("Participant left the lobby.");
-  else if (!call) status.textContent = ids.length > 1 ? "Select a participant to call." : "Waiting for another participant…";
+  notice("");
   render();
+  session.signaling = connect(session).catch(() => {
+    fail(session, "Could not start the call. Check camera and microphone access and try again.");
+    return null;
+  });
 });
-socket.on("disconnect", () => {
-  peers = [];
-  finish("Disconnected. Waiting to reconnect…");
-});
 
-localVideo.onclick = () => { if (call?.phase === "connected") container.classList.add("toggle-swapped"); };
-remoteVideo.onclick = () => container.classList.remove("toggle-swapped");
-getMedia().catch(() => {
-  if (!call) status.textContent = "Allow camera and microphone access to use video calls.";
-});
-recordBtn.addEventListener("click", async () => {
-  if (!audioRecorder) {
-    console.log("Recording strarting......");
-
-    //const { handleRecording } = await import('./webspeech.js');
-    //handleRecording(); //this method uses the browser webspeech api for recording
-
-    let combinedStream = new MediaStream([
-      ...localStream.getTracks(),
-      ...remoteStream.getTracks(),
-    ]);
-    audioRecorder = new AudioRecorder();
-    audioRecorder.startRecording(combinedStream);
-
-    pauseBtn.style.display = "inline-block";
-    recordBtn.innerText = "End Recording";
-  } else if (audioRecorder) {
-    //const { handleStopRecording } = await import('./webspeech.js');
-    //handleStopRecording();
-    pauseBtn.style.display = "none";
-    recordBtn.innerText = "RECORD";
-    const stopped = audioRecorder.stopRecording();
-    audioRecorder = null;
-    resumeBtn.style.display = "none";
+socket.on("call:signal", (signal) => {
+  const session = call;
+  if (session?.id !== signal.id || !session.signaling) return;
+  if (typeof signal.cameraOff === "boolean") {
+    session.remoteCameraOff = signal.cameraOff;
     render();
-    const blob = await stopped;
-    const file = new File([blob], "meetingRecording.webm", {
-      type: "audio/webm",
-    });
-    const formData = new FormData();
-    formData.append("audioFile", file);
-    const response = await fetch("/transcript", {
-      method: "POST",
-      body: formData,
-    });
+    return;
   }
+  session.signaling = session.signaling.then(async (rtc) => {
+    if (rtc && call === session) await rtc.receive(signal);
+    return rtc;
+  }).catch(() => {
+    fail(session, "Could not connect. Try calling again.");
+    return null;
+  });
 });
 
-pauseBtn.addEventListener("click", () => {
-  audioRecorder.pauseRecording();
+element("accept").onclick = () => {
+  ringtone.enable();
+  if (call?.phase === "incoming") socket.emit("call:accept", call.id);
+};
 
-  //after clicking pause button dissappear it
-  pauseBtn.style.display = "none";
+function hangUp() {
+  if (call) socket.emit("call:end", call.id);
+}
+element("decline").onclick = hangUp;
+element("hangup").onclick = hangUp;
 
-  // let the pause button dissappear and resume button show
-  resumeBtn.style.display = "inline-block";
-});
-resumeBtn.addEventListener("click", () => {
-  audioRecorder.resumeRecording();
+for (const [id, kind] of [["mic", "audio"], ["camera", "video"]]) {
+  element(id).onclick = () => {
+    const track = localVideo.srcObject?.getTracks().find((item) => item.kind === kind);
+    if (!track) return;
+    track.enabled = !track.enabled;
+    if (kind === "video") socket.emit("call:signal", { id: call.id, cameraOff: !track.enabled });
+    render();
+  };
+}
 
-  //after clicking resume button dissappear it
-  resumeBtn.style.display = "none";
+element("record").onclick = () => {
+  if (recording) {
+    if (recording.recorder.state !== "inactive") recording.recorder.stop();
+    return;
+  }
+  if (!localVideo.srcObject || !remoteVideo.srcObject) return;
+  try {
+    recording = createRecording([localVideo.srcObject, remoteVideo.srcObject]);
+    element("record").querySelector("span").textContent = "Stop recording";
+    element("pause").hidden = false;
+    element("pause").querySelector("span").textContent = "Pause";
+    recording.result.then((blob) => {
+      recordingBlob = blob;
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+      downloadUrl = URL.createObjectURL(blob);
+      element("download").href = downloadUrl;
+      const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+      element("download").download = "relay-recording." + ext;
+      element("transcript").textContent = "";
+      element("recording-result").hidden = false;
+    }).catch(() => notice("The recording could not be saved.")).finally(() => {
+      recording = null;
+      element("record").querySelector("span").textContent = "Record";
+      element("pause").hidden = true;
+      render();
+    });
+  } catch {
+    notice("Recording is unavailable in this browser.");
+  }
+};
 
-  // let the resume button dissappear and pause button show
-  pauseBtn.style.display = "inline-block";
-});
+element("pause").onclick = () => {
+  if (!recording) return;
+  const { recorder } = recording;
+  if (recorder.state === "paused") {
+    recorder.resume();
+    element("pause").querySelector("span").textContent = "Pause";
+  } else if (recorder.state === "recording") {
+    recorder.pause();
+    element("pause").querySelector("span").textContent = "Resume";
+  }
+};
+
+element("transcribe").onclick = async () => {
+  const button = element("transcribe");
+  const output = element("transcript");
+  if (!recordingBlob) return;
+  button.disabled = true;
+  output.textContent = "Transcribing…";
+  try {
+    const form = new FormData();
+    form.append("audioFile", recordingBlob, element("download").download);
+    const response = await fetch("/transcript", { method: "POST", body: form });
+    const result = await response.json();
+    output.textContent = result.text || result.error || "No speech was detected.";
+  } catch {
+    output.textContent = "Transcription is unavailable. You can still download your recording.";
+  } finally {
+    button.disabled = false;
+  }
+};

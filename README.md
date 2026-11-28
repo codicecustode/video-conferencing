@@ -11,13 +11,14 @@
   - Peer-to-peer video & audio calls using WebRTC
   - Socket.IO signaling server
   - STUN + TURN (coturn) support
-  - Live connected users list
+  - Named contacts with online, offline, and in-call status
+  - Incoming call ringtone, accept/decline controls, and unanswered call timeout
+  - Camera and microphone activate after the call is accepted
 
   ### 🔹 Media Controls
   - Mute / unmute microphone
   - Enable / disable camera
-  - Swap local & remote video
-  - Permission monitoring
+  - Local preview during the call
 
   ### 🔹 Meeting Recording
   - Record combined audio (local + remote)
@@ -91,7 +92,9 @@
   npm install  
   npm run dev  
 
-  App runs at: http://localhost:3000
+  Open http://localhost:3000 and enter a display name. Open a second browser profile or a private window to test calls with a different name. The same browser profile remembers your name and uses one active tab. Click **Enable ringtone** on a returning visit if your browser requires a fresh interaction for sound. Camera and microphone access require HTTPS when running outside localhost.
+
+  The server stores profiles in `.profiles.json` by default. Set `PROFILES_FILE` to a writable path to keep contacts across server restarts or deployments. The JSON store is designed for a single server process.
 
   ---
 
@@ -119,7 +122,7 @@
 
   ## 🧪 TODO
 
-  - UI for transcript & summary
+  - UI for meeting summaries
   - Auto-summarization
   - Multi-user calls
   - Chat support
