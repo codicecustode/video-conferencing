@@ -37,41 +37,14 @@ io.on('connection', (socket) => {
 
   console.log("A user is connected with socket ID ---->", socket.id)
 
-  socket.on('offer', (data) => {
-    console.log("Offer is Received successfully and send to another peer")
-    io.to(data.to).emit('offer', {
-      from: data.from,
-      offer: data.offer
+  for (const event of ['offer', 'answer', 'ice-candidate', 'hang-up']) {
+    socket.on(event, (data) => {
+      const peer = io.sockets.sockets.get(data?.to);
+      if (peer && peer !== socket) {
+        peer.emit(event, { ...data, from: socket.id });
+      }
     });
-  })
-
-  socket.on('answer', (data) => {
-    console.log("Answer is received and send to the other side peer")
-    io.to(data.to).emit('answer', {
-      from: data.from,
-      to: data.to,
-      answer: data.answer
-    })
-  })
-
-  socket.on('ice-candidate', async (data) => {
-    console.log("Ice candidate received and send ")
-    io.to(data.to).emit('ice-candidate', {
-      from: data.from,
-      to: data.to,
-      candidate: data.candidate
-    })
-  })
-
-  socket.on('hang-up', (data) => {
-    io.to(data.to).emit({
-      from: data.to,
-      msg: "call disconnected"
-    })
-  })
-
-
-
+  }
 
   socket.on('disconnect', (data) => {
     console.log("Disconnection Request Received.")

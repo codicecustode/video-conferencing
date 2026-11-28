@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Camera Frame Placeholder</title>
+  <title>Video calls</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
   <style>
@@ -330,13 +330,13 @@
   <main>
 
     <div id="videoContainer">
-      <video id="localVideo" autoplay></video>
-      <video id="remoteVideo" autoplay></video>
+      <video id="localVideo" muted playsinline autoplay></video>
+      <video id="remoteVideo" playsinline autoplay></video>
       <div class="controls">
-        <button id="toggle-audio">
+        <button id="toggle-audio" aria-label="Mute microphone" disabled>
           <i class="fas fa-microphone-slash" id="audio-icon"></i>
         </button>
-        <button id="toggle-video">
+        <button id="toggle-video" aria-label="Turn camera off" disabled>
           <i class="fas fa-video-slash" id="video-icon"></i>
         </button>
       </div>
@@ -345,14 +345,20 @@
 
 
 
-    <div><input id="targetSocketId" placeholder="Enter Socket ID to Call" /></div>
+    <p id="status" role="status">Connecting to the lobby…</p>
+    <div id="incoming" hidden>
+      <button id="acceptBtn">Accept call</button>
+      <button id="declineBtn">Decline</button>
+    </div>
+    <label for="targetSocketId">Participant ID</label>
+    <input id="targetSocketId" placeholder="Select a participant or enter their ID" />
 
     <br>
-    <button id="callBtn">Call</button>
+    <button id="callBtn" disabled>Call</button>
     <button id="endCallBtn">End Call</button>
 
     <!-- 🎥 Record Button -->
-    <button id="recordBtn">
+    <button id="recordBtn" disabled>
       <span class="record-circle"></span>
       <span class="record-text">Record</span>
     </button>

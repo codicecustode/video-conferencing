@@ -1,466 +1,232 @@
-const socket = io();
-
 import { AudioRecorder } from "./audioRecorder.js";
 
-const localVideo = document.getElementById("localVideo");
-const remoteVideo = document.getElementById("remoteVideo");
-const status = document.getElementById("status");
-const callBtn = document.getElementById("callBtn");
-const targetSocketId = document.getElementById("targetSocketId");
-const endCallBtn = document.getElementById("endCallBtn");
-const socketListEle = document.getElementById("socketList");
-const videoContainer = document.getElementById("videoContainer");
-const toggleAudio = document.getElementById("toggle-audio");
-const toggleVideo = document.getElementById("toggle-video");
-const recordBtn = document.getElementById("recordBtn");
-const pauseBtn = document.getElementById("pauseBtn");
-const resumeBtn = document.getElementById("resumeBtn");
+const socket = io();
+const element = (id) => document.getElementById(id);
+const localVideo = element("localVideo");
+const remoteVideo = element("remoteVideo");
+const target = element("targetSocketId");
+const status = element("status");
+const recordBtn = element("recordBtn");
+const pauseBtn = element("pauseBtn");
+const resumeBtn = element("resumeBtn");
+const container = element("videoContainer");
 
-const audIcon = document.getElementById("audio-icon");
-const vidIcon = document.getElementById("video-icon");
-
-let localStream;
-let remoteStream;
-let myPC;
-
-let bigVideoFrame = null;
-
-let localSocketId = socket.id;
-let peerSocketId = null;
-
-let isYouCaller = false;
-
-let isAudioMuted = false;
-let isVideoMuted = false;
-
+let call = null;
+let peers = [];
+let localStream = null;
+let remoteStream = null;
+let mediaRequest = null;
 let audioRecorder = null;
+let iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
 
-let configuration = null;
-let turnConfig = null
-setInterval(() => {
-  console.log("configuration:", configuration, "time:", new Date().toLocaleTimeString());
-}, 2000);
-socket.on("connect", () => {
-  console.log("socketID", socket.id);
-  localSocketId = socket.id;
-  bigVideoFrame = "remote";
-  //mySocketId.textContent = localSocketId;
+socket.on("iceConfig", (turn) => {
+  iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
+  if (turn?.url && turn.username && turn.credential) {
+    iceServers.push({ urls: turn.url, username: turn.username, credential: turn.credential });
+  }
 });
 
-socket.on("iceConfig", (turnConfig) => {
-  console.log("📥 iceConfig received:", turnConfig);
-
-  turnConfig = turnConfig
-
-  configuration = {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      {
-        urls: `${turnConfig.url}?transport=udp`,
-        username: turnConfig.username,
-        credential: turnConfig.credential,
-      },
-      {
-        urls: `${turnConfig.url}?transport=tcp`,
-        username: turnConfig.username,
-        credential: turnConfig.credential,
-      },
-    ],
-  };
-
-  
-});
-
-
-const waitForIceConfig = () => new Promise((resolve, reject)=>{
-  if(configuration){
-    resolve()
-  }
-   configuration = {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      {
-        urls: `${turnConfig.url}?transport=udp`,
-        username: turnConfig.username,
-        credential: turnConfig.credential,
-      },
-      {
-        urls: `${turnConfig.url}?transport=tcp`,
-        username: turnConfig.username,
-        credential: turnConfig.credential,
-      },
-    ],
-  };
-  resolve()
-})
-  
-  
-
-// socket.on("iceConfig", (turnConfig) => {
-//   console.log("RAW turnConfig from server:", turnConfig);
-
-//   // Dynamically add the protected credentials from the server
-//   configuration = {
-//     iceServers: [
-//       // STUN (fallback)
-//       { urls: "stun:stun.l.google.com:19302" },
-
-//       // TURN (UDP)
-//       {
-//         urls: `${turnConfig.url}?transport=udp`,
-//         username: turnConfig.username, // ✅ fixed typo
-//         credential: turnConfig.credential,
-//       },
-
-//       // TURN (TCP fallback)
-//       {
-//         urls: `${turnConfig.url}?transport=tcp`,
-//         username: turnConfig.username,
-//         credential: turnConfig.credential,
-//       },
-//     ],
-//   };
-// });
-
-const addSocketIdToSidebar = (id, isYou) => {
-  const li = document.createElement("li");
-  li.innerHTML = isYou ? `<span>YOU</span>(${id})` : id;
-  socketListEle.appendChild(li);
-};
-
-const disconnectCall = async () => {
-  if (localStream) {
-    localStream.getTracks().forEach((track) => track.stop());
-    localStream = null;
-  }
-
-  if (myPC) {
-    myPC.close();
-    myPC = null;
-  }
-
-  remoteVideo.srcObject = null;
-  localVideo.srcObject = null;
-};
-
-async function watchPermission(name, callback) {
-  try {
-    const permissionStatus = await navigator.permissions.query({ name });
-
-    // Initial status
-    callback(permissionStatus.state);
-
-    // Listen for changes
-    permissionStatus.onchange = () => {
-      callback(permissionStatus.state);
-    };
-  } catch (err) {
-    console.error("Permission API not supported for:", name, err);
+function render() {
+  const incoming = call?.phase === "incoming";
+  element("incoming").hidden = !incoming;
+  element("endCallBtn").style.display = call && !incoming ? "inline-block" : "none";
+  element("callBtn").style.display = call ? "none" : "inline-block";
+  element("callBtn").disabled = !socket.connected || !peers.includes(target.value.trim()) || target.value.trim() === socket.id;
+  target.disabled = Boolean(call);
+  recordBtn.disabled = !audioRecorder && !(call?.phase === "connected" && remoteStream);
+  const list = element("socketList");
+  list.replaceChildren();
+  for (const id of peers) {
+    const item = document.createElement("li");
+    if (id === socket.id) {
+      item.textContent = id + " (you)";
+    } else {
+      const button = document.createElement("button");
+      button.textContent = id;
+      button.disabled = Boolean(call);
+      button.onclick = () => { target.value = id; render(); element("callBtn").focus(); };
+      item.append(button);
+    }
+    list.append(item);
   }
 }
 
-window.onload = async () => {
-  try {
-    watchPermission("camera", updateCameraIcon);
+function updateDevices() {
+  for (const [kind, buttonId, iconId, on, off] of [
+    ["audio", "toggle-audio", "audio-icon", "Mute microphone", "Unmute microphone"],
+    ["video", "toggle-video", "video-icon", "Turn camera off", "Turn camera on"],
+  ]) {
+    const track = localStream?.getTracks().find((item) => item.kind === kind);
+    const button = element(buttonId);
+    button.disabled = !track;
+    button.setAttribute("aria-label", track?.enabled ? on : off);
+    element(iconId).className = "fas fa-" + (kind === "audio" ? "microphone" : "video") + (track?.enabled ? "" : "-slash");
+    button.onclick = () => { track.enabled = !track.enabled; updateDevices(); };
+  }
+}
 
-    watchPermission("microphone", (state) => {
-      console.log("Mic permission:", state);
-      updateMicIcon(state);
-    });
-
-    localStream = await navigator.mediaDevices.getUserMedia({
-      video: true,
-      audio: true,
-    });
-    localVideo.srcObject = localStream;
-    localVideo.play();
-  } catch (err) {
-    console.error("Media access failed:", err);
-
-    if (err.name === "NotAllowedError") {
-      alert(
-        "⚠️ Camera and microphone access was denied. Please allow permissions and try again."
-      );
-    } else if (err.name === "NotFoundError") {
-      alert("❌ No camera or microphone found on this device.");
-    } else if (err.name === "NotReadableError") {
-      alert("🛑 Camera/mic is already in use by another app.");
-    } else {
-      alert(
-        "🚫 Unable to access camera/mic. Please check your settings and try again."
-      );
+async function getMedia() {
+  if (localStream) return localStream;
+  if (!mediaRequest) {
+    const request = navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    mediaRequest = request;
+    try {
+      const stream = await request;
+      if (mediaRequest !== request) {
+        stream.getTracks().forEach((track) => track.stop());
+        return null;
+      }
+      localVideo.srcObject = localStream = stream;
+      updateDevices();
+      return stream;
+    } finally {
+      if (mediaRequest === request) mediaRequest = null;
     }
   }
+  return mediaRequest;
+}
+
+function signal(event, session, payload = {}) {
+  socket.emit(event, { to: session.peer, callId: session.id, ...payload });
+}
+
+function finish(message, notify = false) {
+  if (notify && call && socket.connected) signal("hang-up", call);
+  const pc = call?.pc;
+  call = null;
+  pc?.close();
+  mediaRequest = null;
+  localStream?.getTracks().forEach((track) => track.stop());
+  localVideo.srcObject = localStream = null;
+  remoteVideo.srcObject = remoteStream = null;
+  container.classList.remove("call-active", "toggle-swapped");
+  status.textContent = message;
+  updateDevices();
+  render();
+}
+
+async function negotiate(session) {
+  try {
+    const stream = await getMedia();
+    if (session !== call) return;
+    const pc = session.pc = new RTCPeerConnection({ iceServers });
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    const initialCandidates = [];
+    let descriptionSent = false;
+    pc.onicecandidate = ({ candidate }) => {
+      if (call !== session || !candidate) return;
+      if (descriptionSent) signal("ice-candidate", session, { candidate });
+      else initialCandidates.push(candidate);
+    };
+    pc.ontrack = ({ streams }) => {
+      if (call !== session) return;
+      remoteVideo.srcObject = remoteStream = streams[0];
+      render();
+    };
+    pc.onconnectionstatechange = () => {
+      if (call !== session) return;
+      if (pc.connectionState === "failed") finish("Connection failed. You can call again.", true);
+      if (pc.connectionState === "connected") {
+        session.phase = "connected";
+        status.textContent = "In a call with " + session.peer;
+        container.classList.add("call-active");
+        render();
+      }
+    };
+    if (session.offer) await applyRemote(session, session.offer);
+    const description = session.offer ? await pc.createAnswer() : await pc.createOffer();
+    await pc.setLocalDescription(description);
+    if (call !== session) return;
+    signal(description.type, session, { [description.type]: pc.localDescription });
+    descriptionSent = true;
+    for (const candidate of initialCandidates) signal("ice-candidate", session, { candidate });
+  } catch {
+    if (call === session) finish("Could not start the call. Check camera and microphone access and try again.", true);
+  }
+}
+
+async function applyRemote(session, description) {
+  await session.pc.setRemoteDescription(description);
+  for (const candidate of session.candidates.splice(0)) await session.pc.addIceCandidate(candidate);
+}
+
+function matches(data) {
+  return call && data.from === call.peer && data.callId === call.id;
+}
+
+target.oninput = render;
+element("callBtn").onclick = () => {
+  if (call || element("callBtn").disabled) return;
+  call = { peer: target.value.trim(), id: crypto.randomUUID(), phase: "dialing", candidates: [] };
+  status.textContent = "Calling " + call.peer + "…";
+  render();
+  negotiate(call);
 };
 
-// window.addEventListener('DOMContentLoaded', async () => {
-//   try {
-
-//     watchPermission("camera", updateCameraIcon);
-
-//     watchPermission("microphone", (state) => {
-//       console.log("Mic permission:", state);
-//       updateMicIcon(state);
-//     });
-
-//     localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-//     localVideo.srcObject = localStream
-//     localVideo.play()
-
-//   } catch (err) {
-//     console.error("Media access failed:", err);
-
-//     if (err.name === 'NotAllowedError') {
-//       alert("⚠️ Camera and microphone access was denied. Please allow permissions and try again.");
-//     } else if (err.name === 'NotFoundError') {
-//       alert("❌ No camera or microphone found on this device.");
-//     } else if (err.name === 'NotReadableError') {
-//       alert("🛑 Camera/mic is already in use by another app.");
-//     } else {
-//       alert("🚫 Unable to access camera/mic. Please check your settings and try again.");
-//     }
-//   }
-// })
-
-const createPeerConnection = async () => {
-  if (myPC) {
-    return myPC;
+socket.on("offer", (data) => {
+  const session = { peer: data.from, id: data.callId, offer: data.offer, phase: "incoming", candidates: [] };
+  if (call) {
+    signal("hang-up", session, { reason: "busy" });
+    return;
   }
-
-  // const configuration = {
-  //   iceServers: [
-  //     { urls: "stun:stun.l.google.com:19302" }, // Keep Google's STUN as a backup
-  //     {
-  //       urls: `${turnConfig.url}?transport=udp`,
-  //       username: `${turnConfig.useranme}`, // The --user you set in Docker
-  //       credential: `${turnConfig.credential}`, // The password you set in Docker
-  //     },
-  //     {
-  //       // best practice to also provide a TCP fallback
-  //       urls: `${turnConfig.url}?transport=tcp`,
-  //       username: `${turnConfig.username}`,
-  //       credential: `${turnConfig.credential}`,
-  //     },
-  //   ],
-  // };
-  // WAIT here until ICE config is ready
-  try {
-    console.log("waiting coturn config");
-    await waitForIceConfig();
-
-    console.log("crete new rtc connection",configuration);
-    myPC = new RTCPeerConnection(configuration);
-    console.log("crete new rtc connection");
-
-    localStream.getTracks().forEach((track) => {
-      myPC.addTrack(track, localStream);
-    });
-  } catch (e) {
-    console.log("eeee-->>", e);
-  }
-
-  myPC.ontrack = (event) => {
-    if (!remoteStream) {
-      remoteStream = new MediaStream();
-    }
-
-    event.streams[0].getTracks().forEach((track) => {
-      remoteStream.addTrack(track);
-    });
-
-    console.log("📹 Received remote track:", event.streams);
-    if (remoteVideo.srcObject !== event.streams[0]) {
-      remoteVideo.srcObject = event.streams[0];
-      remoteVideo.onloadedmetadata = async () => {
-        await remoteVideo.play();
-      };
-    }
-  };
-
-  myPC.onconnectionstatechange = (event) => {
-    console.log("here is the connection state ---->", myPC.connectionState);
-    if (myPC.connectionState === "connected") {
-      console.log("adding the class");
-      videoContainer.classList.add("call-active");
-    }
-  };
-
-  myPC.oniceconnectionstatechange = (ev) => {
-    console.log("ICE Connection State changed to:", myPC.iceConnectionState);
-  };
-
-  myPC.onicecandidate = (event) => {
-    if (event.candidate) {
-      socket.emit("ice-candidate", {
-        from: localSocketId,
-        to: peerSocketId,
-        candidate: event.candidate,
-      });
-    }
-  };
-  return myPC;
-};
-
-const makeOffer = async () => {
-  try {
-    console.log("creating offer");
-    myPC = await createPeerConnection();
-    console.log("test");
-  } catch (e) {
-    console.log("e-->", e);
-  }
-
-  const offer = await myPC.createOffer();
-  await myPC.setLocalDescription(offer);
-
-  socket.emit("offer", {
-    from: localSocketId,
-    to: peerSocketId,
-    offer: offer,
-  });
-};
-
-socket.on("offer", async (data) => {
-  myPC = await createPeerConnection();
-
-  console.log("offer received");
-
-  if (!isYouCaller) {
-    peerSocketId = data.from;
-  }
-
-  await myPC.setRemoteDescription(new RTCSessionDescription(data.offer));
-
-  const answer = await myPC.createAnswer();
-  await myPC.setLocalDescription(answer);
-
-  console.log("answer is----->", answer);
-
-  socket.emit("answer", {
-    from: localSocketId,
-    to: peerSocketId,
-    answer,
-  });
+  call = session;
+  status.textContent = "Incoming call from " + call.peer;
+  render();
 });
+element("acceptBtn").onclick = () => {
+  if (call?.phase !== "incoming") return;
+  call.phase = "connecting";
+  status.textContent = "Connecting…";
+  render();
+  negotiate(call);
+};
+element("declineBtn").onclick = () => {
+  if (!call) return;
+  signal("hang-up", call, { reason: "declined" });
+  finish("Call declined.");
+};
+element("endCallBtn").onclick = () => finish("Call ended.", true);
 
 socket.on("answer", async (data) => {
-  if (!data.answer || !data.answer.type || !data.answer.sdp) {
-    console.error("Invalid answer received:", data.answer);
-    return;
-  }
-  await myPC.setRemoteDescription(new RTCSessionDescription(data.answer));
-});
-
-socket.on("ice-candidate", async (data) => {
-  if (!data.candidate) return;
-
-  if (!myPC) {
-    console.warn("Received ICE candidate before myPC was ready. Ignoring.");
-    return;
-  }
-
+  if (!matches(data) || call.phase !== "dialing") return;
+  const session = call;
+  session.phase = "connecting";
+  status.textContent = "Connecting…";
   try {
-    await myPC.addIceCandidate(new RTCIceCandidate(data.candidate));
-    console.log("ICE candidate added");
-  } catch (err) {
-    console.error("Error adding ICE candidate:", err);
+    await applyRemote(session, data.answer);
+  } catch {
+    if (call === session) finish("Could not connect. Try calling again.", true);
   }
 });
-
-socket.on("socket-list", (socketIds) => {
-  console.log("Received socket list:", socketIds);
-  socketListEle.innerHTML = "";
-  socketIds.forEach((id) => {
-    addSocketIdToSidebar(id, id === socket.id);
-  });
+socket.on("ice-candidate", async (data) => {
+  if (!matches(data) || !data.candidate) return;
+  if (!call.pc?.remoteDescription) call.candidates.push(data.candidate);
+  else {
+    try { await call.pc.addIceCandidate(data.candidate); }
+    catch (err) { console.warn("Could not add ICE candidate", err.name); }
+  }
 });
-
 socket.on("hang-up", (data) => {
-  endCallBtn.style.display = "none";
-  callBtn.style.display = "inline-block";
-  alert(data.msg);
+  if (matches(data)) finish(data.reason === "busy" ? "Participant is busy." : data.reason === "declined" ? "Call declined." : "Call ended.");
+});
+socket.on("socket-list", (ids) => {
+  peers = ids;
+  if (call && !ids.includes(call.peer)) finish("Participant left the lobby.");
+  else if (!call) status.textContent = ids.length > 1 ? "Select a participant to call." : "Waiting for another participant…";
+  render();
+});
+socket.on("disconnect", () => {
+  peers = [];
+  finish("Disconnected. Waiting to reconnect…");
 });
 
-callBtn.addEventListener("click", async (e) => {
-  const inputValue = document.getElementById("targetSocketId").value.trim();
-  if (inputValue === "") {
-    alert("Please enter the socket id for calling.");
-    return;
-  }
-  isYouCaller = true;
-  peerSocketId = targetSocketId.value;
-  endCallBtn.style.display = "inline-block";
-  callBtn.style.display = "none";
-
-  makeOffer();
+localVideo.onclick = () => { if (call?.phase === "connected") container.classList.add("toggle-swapped"); };
+remoteVideo.onclick = () => container.classList.remove("toggle-swapped");
+getMedia().catch(() => {
+  if (!call) status.textContent = "Allow camera and microphone access to use video calls.";
 });
-
-endCallBtn.addEventListener("click", async () => {
-  endCallBtn.style.display = "none";
-  callBtn.style.display = "inline-block";
-  disconnectCall();
-  //notify the other end that call has beed disconnected
-  socket.emit("hang-up", {
-    from: localSocketId,
-    to: peerSocketId,
-  });
-});
-
-localVideo.addEventListener("click", async () => {
-  if (bigVideoFrame === "local") {
-    //do nothing
-  } else {
-    //swap
-    videoContainer.classList.toggle("toggle-swapped");
-    bigVideoFrame = "local";
-  }
-});
-
-remoteVideo.addEventListener("click", async () => {
-  if (bigVideoFrame === "remote") {
-    //do nothing
-  } else {
-    //swap
-    videoContainer.classList.toggle("toggle-swapped");
-    bigVideoFrame = "remote";
-  }
-});
-
-toggleAudio.addEventListener("click", async () => {
-  isAudioMuted = !isAudioMuted;
-
-  audIcon.className = isAudioMuted
-    ? "fas fa-microphone-slash"
-    : "fas fa-microphone";
-  const audioTrack = localStream.getAudioTracks()[0];
-  audioTrack.enabled = !audioTrack.enabled;
-});
-
-toggleVideo.addEventListener("click", async () => {
-  isVideoMuted = !isVideoMuted;
-
-  vidIcon.className = isVideoMuted ? "fas fa-video-slash" : "fas fa-video";
-  const videoTrack = localStream.getVideoTracks()[0];
-  videoTrack.enabled = !videoTrack.enabled;
-});
-
-// Example: Watching camera & mic
-
-// Example functions to toggle CSS/icon
-function updateCameraIcon(state) {
-  vidIcon.className =
-    state === "granted" ? "fas fa-video" : "fas fa-video-slash";
-}
-
-function updateMicIcon(state) {
-  audIcon.className =
-    state === "granted" ? "fas fa-microphone" : "fas fa-microphone-slash";
-}
-
-// recording eventlistener
-
 recordBtn.addEventListener("click", async () => {
-  if (recordBtn.innerText === "RECORD") {
+  if (!audioRecorder) {
     console.log("Recording strarting......");
 
     //const { handleRecording } = await import('./webspeech.js');
@@ -475,18 +241,22 @@ recordBtn.addEventListener("click", async () => {
 
     pauseBtn.style.display = "inline-block";
     recordBtn.innerText = "End Recording";
-  } else if (audioRecorder && recordBtn.innerText === "End Recording") {
+  } else if (audioRecorder) {
     //const { handleStopRecording } = await import('./webspeech.js');
     //handleStopRecording();
     pauseBtn.style.display = "none";
     recordBtn.innerText = "RECORD";
-    const blob = await audioRecorder.stopRecording();
+    const stopped = audioRecorder.stopRecording();
+    audioRecorder = null;
+    resumeBtn.style.display = "none";
+    render();
+    const blob = await stopped;
     const file = new File([blob], "meetingRecording.webm", {
       type: "audio/webm",
     });
     const formData = new FormData();
     formData.append("audioFile", file);
-    const response = await fetch("http://localhost:3000/transcript", {
+    const response = await fetch("/transcript", {
       method: "POST",
       body: formData,
     });
