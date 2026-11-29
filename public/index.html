@@ -68,6 +68,26 @@
         <h2>Meeting recording</h2><a id="download" class="button primary" download>Download audio</a>
         <button id="transcribe" class="button neutral" type="button">Transcribe</button><p id="transcript" role="status"></p>
       </section>
+      <section id="assistant" class="recording-result" hidden aria-label="Meeting assistant">
+        <h2>Meeting assistant</h2>
+        <p>Questions and action items use this transcript. Voice questions send microphone audio for transcription.</p>
+        <div class="assistant-grid">
+          <section><h3>Ask about the meeting</h3>
+            <form id="question-form">
+              <label for="question">Your question</label>
+              <textarea id="question" required maxlength="1000" rows="2" placeholder="What did we agree on?"></textarea>
+              <button id="ask" class="button primary">Ask</button>
+              <button id="voice-question" class="button" type="button">Ask by voice</button>
+            </form>
+            <p id="ai-status" role="status"></p><p id="answer" aria-live="polite"></p>
+            <blockquote id="evidence"></blockquote><button id="read-answer" class="button" type="button" hidden>Read answer aloud</button>
+          </section>
+          <section><h3>Action items</h3>
+            <button id="find-actions" class="button" type="button">Find action items</button>
+            <p id="actions-status" role="status"></p><div id="items"></div>
+          </section>
+        </div>
+      </section>
     </main>
   </div>
 

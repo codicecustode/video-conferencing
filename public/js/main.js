@@ -1,3 +1,4 @@
+import { setMeetingTranscript } from "./meetingAssistant.js";
 import { createRecording } from "./audioRecorder.js";
 import { createPeer, openMedia } from "./peerCall.js";
 import { createRingtone } from "./ringtone.js";
@@ -271,6 +272,8 @@ element("record").onclick = () => {
     element("pause").querySelector("span").textContent = "Pause";
     recording.result.then((blob) => {
       recordingBlob = blob;
+      setMeetingTranscript("");
+      element("transcribe").disabled = false;
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(blob);
       element("download").href = downloadUrl;
@@ -305,7 +308,8 @@ element("pause").onclick = () => {
 element("transcribe").onclick = async () => {
   const button = element("transcribe");
   const output = element("transcript");
-  if (!recordingBlob) return;
+  const source = recordingBlob;
+  if (!source) return;
   button.disabled = true;
   output.textContent = "Transcribing…";
   try {
@@ -313,10 +317,12 @@ element("transcribe").onclick = async () => {
     form.append("audioFile", recordingBlob, element("download").download);
     const response = await fetch("/transcript", { method: "POST", body: form });
     const result = await response.json();
+    if (source !== recordingBlob) return;
+    if (response.ok && result.text?.trim()) setMeetingTranscript(result.text);
     output.textContent = result.text || result.error || "No speech was detected.";
   } catch {
-    output.textContent = "Transcription is unavailable. You can still download your recording.";
+    if (source === recordingBlob) output.textContent = "Transcription is unavailable. You can still download your recording.";
   } finally {
-    button.disabled = false;
+    if (source === recordingBlob) button.disabled = false;
   }
 };

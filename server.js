@@ -7,6 +7,7 @@ import multer from "multer";
 import OpenAI, { toFile } from "openai";
 import { Server } from "socket.io";
 import { attachLobby } from "./lobby.js";
+import { meetingAssistant } from "./meetingAssistant.js";
 import { openProfiles } from "./profiles.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,7 @@ if (process.env.TURN_URL && process.env.TURN_USERNAME && process.env.TURN_PASSWO
 }
 
 app.use(express.static(join(root, "public")));
+app.use("/meeting-ai", meetingAssistant);
 attachLobby(io, profiles, iceServers);
 
 const upload = multer({ limits: { fileSize: 24 * 1024 * 1024, files: 1 } });

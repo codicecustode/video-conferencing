@@ -140,3 +140,11 @@
   ## 📄 License
 
   ISC License
+
+## Meeting assistant
+
+After recording a call, choose **Transcribe** to unlock the assistant. **Find action items** extracts commitments with supporting excerpts. Review the task, owner and due date, then keep, edit or dismiss the suggestion. Reviewed items stay in the current page session.
+
+Ask a question by typing or choose **Ask by voice**, speak, then choose **Finish question**. Relay sends the short audio clip for transcription and uses the meeting transcript to answer. Voice questions end automatically after one minute. The browser reads voice answers aloud when speech synthesis is available. Typed questions also have a read-aloud control.
+
+Set `OPENAI_API_KEY` on the server for transcription and meeting AI. The default meeting model is `gpt-4o-mini`. Override it with `MEETING_AI_MODEL` using a model that supports structured outputs. Voice capture requires HTTPS or localhost and microphone access.
