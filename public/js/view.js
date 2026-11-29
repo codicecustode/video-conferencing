@@ -4,13 +4,20 @@ const labels = { online: "Online", offline: "Offline", busy: "In a call" };
 const order = { online: 0, busy: 1, offline: 2 };
 
 export function initials(name) {
-  return name.split(" ").slice(0, 2).map((word) => Array.from(word)[0]).join("").toLocaleUpperCase();
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join("")
+    .toLocaleUpperCase();
 }
 
 export function showContacts(contacts, disabled, onCall) {
   const search = element("search").value.trim().toLocaleLowerCase();
   const list = element("contacts-list");
-  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.contact : null;
+  const focused = list.contains(document.activeElement)
+    ? document.activeElement.dataset.contact
+    : null;
   const online = contacts.filter(({ status }) => status !== "offline").length;
   element("online-count").textContent = online + " online";
   const filtered = contacts.filter(({ name }) => name.toLocaleLowerCase().includes(search));
@@ -50,7 +57,9 @@ export function showContacts(contacts, disabled, onCall) {
   if (focused) list.querySelector('[data-contact="' + CSS.escape(focused) + '"]')?.focus();
   const empty = element("empty-contacts");
   empty.hidden = rows.length > 0;
-  empty.textContent = search ? "No contacts match your search." : "Contacts appear when people join Relay.";
+  empty.textContent = search
+    ? "No contacts match your search."
+    : "Contacts appear when people join Relay.";
 }
 
 const stages = {
@@ -76,11 +85,13 @@ export function showCall(call, canRecord) {
   else avatar.innerHTML = '<i class="fa-solid fa-video" aria-hidden="true"></i>';
   element("stage-actions").hidden = phase !== "incoming";
   element("hangup").disabled = !call || phase === "incoming";
-  element("hangup").querySelector("span").textContent = phase === "outgoing" ? "Cancel call" : "End call";
+  element("hangup").querySelector("span").textContent =
+    phase === "outgoing" ? "Cancel call" : "End call";
   element("record").disabled = !canRecord;
   const remoteVideo = element("remote-video");
   const remoteTrack = remoteVideo.srcObject?.getVideoTracks()[0];
-  remoteVideo.hidden = phase !== "connected" || !remoteTrack || remoteTrack.muted || call.remoteCameraOff;
+  remoteVideo.hidden =
+    phase !== "connected" || !remoteTrack || remoteTrack.muted || call.remoteCameraOff;
   const showSelf = phase === "connected" && Boolean(call.showSelf);
   const localVisible = Boolean(element("local-video").srcObject?.getVideoTracks()[0]?.enabled);
   const stage = element("stage");
@@ -95,17 +106,25 @@ export function showCall(call, canRecord) {
   if (!swap.hidden) {
     const next = showSelf ? call.peer.name : "You";
     swap.querySelector("span").textContent = next;
-    swap.title = showSelf ? "Show " + next + " on the main stage" : "Show yourself on the main stage";
+    swap.title = showSelf
+      ? "Show " + next + " on the main stage"
+      : "Show yourself on the main stage";
     swap.setAttribute("aria-label", swap.title);
     swap.classList.toggle("camera-off", showSelf ? remoteVideo.hidden : !localVisible);
   }
-  for (const [id, kind, icon, text] of [["mic", "audio", "microphone", "Mic"], ["camera", "video", "video", "Camera"]]) {
-    const track = element("local-video").srcObject?.getTracks().find((item) => item.kind === kind);
+  for (const [id, kind, icon, text] of [
+    ["mic", "audio", "microphone", "Mic"],
+    ["camera", "video", "video", "Camera"],
+  ]) {
+    const track = element("local-video")
+      .srcObject?.getTracks()
+      .find((item) => item.kind === kind);
     const button = element(id);
     button.disabled = !track;
     button.setAttribute("aria-pressed", String(Boolean(track && !track.enabled)));
     button.setAttribute("aria-label", text + (track ? (track.enabled ? " on" : " off") : ""));
-    button.firstElementChild.className = "fa-solid fa-" + icon + (track && !track.enabled ? "-slash" : "");
+    button.firstElementChild.className =
+      "fa-solid fa-" + icon + (track && !track.enabled ? "-slash" : "");
   }
   element("self-preview").hidden = !localVisible;
 }

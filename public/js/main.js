@@ -32,8 +32,16 @@ function notice(text) {
 
 function render() {
   element("connection").dataset.online = signedIn;
-  element("connection-text").textContent = signedIn ? "Connected" : socket.connected ? "Join workspace" : "Disconnected";
-  showContacts(contacts.filter(({ id }) => id !== profile?.id), !signedIn || Boolean(call) || starting, dial);
+  element("connection-text").textContent = signedIn
+    ? "Connected"
+    : socket.connected
+      ? "Join workspace"
+      : "Disconnected";
+  showContacts(
+    contacts.filter(({ id }) => id !== profile?.id),
+    !signedIn || Boolean(call) || starting,
+    dial,
+  );
   showCall(call, Boolean(recording || (call?.phase === "connected" && remoteVideo.srcObject)));
   ringtone.setRinging(call?.phase === "incoming");
 }
@@ -129,9 +137,10 @@ function endLocally(message) {
 
 socket.on("disconnect", (reason) => {
   signedIn = false;
-  const message = reason === "io server disconnect"
-    ? "This profile was opened in another tab. Reload to use it here."
-    : "Disconnected. Reconnecting…";
+  const message =
+    reason === "io server disconnect"
+      ? "This profile was opened in another tab. Reload to use it here."
+      : "Disconnected. Reconnecting…";
   contacts = contacts.map((contact) => ({ ...contact, status: "offline" }));
   endLocally(message);
 });
@@ -178,7 +187,8 @@ async function connect(session) {
     },
     onState(state) {
       if (call !== session) return;
-      if (state === "disconnected") notice("Connection interrupted. Reconnecting to " + session.peer.name + "…");
+      if (state === "disconnected")
+        notice("Connection interrupted. Reconnecting to " + session.peer.name + "…");
       if (state === "failed") fail(session, "Connection lost. Try calling again.");
       if (state === "connected") {
         session.phase = "connected";
@@ -223,13 +233,15 @@ socket.on("call:signal", (signal) => {
     render();
     return;
   }
-  session.signaling = session.signaling.then(async (rtc) => {
-    if (rtc && call === session) await rtc.receive(signal);
-    return rtc;
-  }).catch(() => {
-    fail(session, "Could not connect. Try calling again.");
-    return null;
-  });
+  session.signaling = session.signaling
+    .then(async (rtc) => {
+      if (rtc && call === session) await rtc.receive(signal);
+      return rtc;
+    })
+    .catch(() => {
+      fail(session, "Could not connect. Try calling again.");
+      return null;
+    });
 });
 
 element("accept").onclick = () => {
@@ -249,7 +261,10 @@ function hangUp() {
 element("decline").onclick = hangUp;
 element("hangup").onclick = hangUp;
 
-for (const [id, kind] of [["mic", "audio"], ["camera", "video"]]) {
+for (const [id, kind] of [
+  ["mic", "audio"],
+  ["camera", "video"],
+]) {
   element(id).onclick = () => {
     const track = localVideo.srcObject?.getTracks().find((item) => item.kind === kind);
     if (!track) return;
@@ -277,24 +292,27 @@ element("record").onclick = () => {
     element("record").querySelector("span").textContent = "Stop recording";
     element("pause").hidden = false;
     element("pause").querySelector("span").textContent = "Pause";
-    recording.result.then((blob) => {
-      recordingBlob = blob;
-      setMeetingTranscript("");
-      element("transcribe").disabled = false;
-      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      downloadUrl = URL.createObjectURL(blob);
-      element("download").href = downloadUrl;
-      const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
-      element("download").download = "relay-recording." + ext;
-      element("transcript").textContent = "";
-      element("recording-result").hidden = false;
-    }).catch(() => notice("The recording could not be saved.")).finally(() => {
-      announce("stopped");
-      recording = null;
-      element("record").querySelector("span").textContent = "Record";
-      element("pause").hidden = true;
-      render();
-    });
+    recording.result
+      .then((blob) => {
+        recordingBlob = blob;
+        setMeetingTranscript("");
+        element("transcribe").disabled = false;
+        if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+        downloadUrl = URL.createObjectURL(blob);
+        element("download").href = downloadUrl;
+        const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+        element("download").download = "relay-recording." + ext;
+        element("transcript").textContent = "";
+        element("recording-result").hidden = false;
+      })
+      .catch(() => notice("The recording could not be saved."))
+      .finally(() => {
+        announce("stopped");
+        recording = null;
+        element("record").querySelector("span").textContent = "Record";
+        element("pause").hidden = true;
+        render();
+      });
   } catch {
     notice("Recording is unavailable in this browser.");
   }
@@ -328,7 +346,8 @@ element("transcribe").onclick = async () => {
     if (response.ok && result.text?.trim()) setMeetingTranscript(result.text);
     output.textContent = result.text || result.error || "No speech was detected.";
   } catch {
-    if (source === recordingBlob) output.textContent = "Transcription is unavailable. You can still download your recording.";
+    if (source === recordingBlob)
+      output.textContent = "Transcription is unavailable. You can still download your recording.";
   } finally {
     if (source === recordingBlob) button.disabled = false;
   }

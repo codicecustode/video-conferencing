@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const worker = fileURLToPath(new URL("./transcribe.py", import.meta.url));
-const interpreter = process.platform === "win32" ? "./.venv/Scripts/python.exe" : "./.venv/bin/python";
+const interpreter =
+  process.platform === "win32" ? "./.venv/Scripts/python.exe" : "./.venv/bin/python";
 const python = process.env.RELAY_PYTHON || fileURLToPath(new URL(interpreter, import.meta.url));
 
 export function transcribe(audio) {
@@ -15,7 +16,9 @@ export function transcribe(audio) {
     });
     let output = "";
     child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
     child.on("error", reject);
     child.stdin.on("error", reject);
     child.on("close", (code) => {

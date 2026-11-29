@@ -1,106 +1,195 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#eff4f4">
-  <title>Relay — Video calls</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="/workspace.css">
-  <script defer src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/js/main.js"></script>
-</head>
-<body>
-  <div class="shell">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="Relay home"><span class="mark"><i class="fa-solid fa-video" aria-hidden="true"></i></span>Relay</a>
-      <div class="session">
-        <span id="connection" class="connection"><span class="dot"></span><span id="connection-text">Connecting</span></span>
-        <span id="self" class="avatar self" hidden></span>
-      </div>
-    </header>
-
-    <main>
-      <div class="heading"><h1>Call studio</h1><p>Pick a contact to start a one-to-one call.</p></div>
-      <div class="workspace">
-        <section class="call-panel" aria-label="Call workspace">
-          <header class="panel-header">
-            <div class="room"><i class="fa-solid fa-video" aria-hidden="true"></i><span id="room-title">Call workspace</span></div>
-            <span id="call-state" class="state">Standby</span>
-          </header>
-
-          <div class="stage" id="stage">
-            <video id="remote-video" autoplay playsinline hidden aria-label="Remote video"></video>
-            <div class="stage-content" id="stage-content">
-              <div class="orbit"><span id="call-avatar" class="hero-icon"><i class="fa-solid fa-video" aria-hidden="true"></i></span></div>
-              <h2 id="stage-title">Ready to connect</h2>
-              <p id="stage-detail">Your call will appear here.</p>
-              <div class="stage-actions" id="stage-actions" hidden>
-                <button id="decline" class="button danger" type="button">Decline</button>
-                <button id="accept" class="button primary" type="button"><i class="fa-solid fa-phone" aria-hidden="true"></i> Accept call</button>
-              </div>
-            </div>
-            <div class="self-video" id="self-preview" hidden><video id="local-video" autoplay playsinline muted aria-label="Your video"></video><span>You</span></div>
-            <button id="switch-view" type="button" hidden><span></span> ⇄</button>
-          </div>
-
-          <p id="peer-recording" role="status" aria-live="polite" aria-atomic="true"></p>
-          <div class="toolbar" aria-label="Call controls">
-            <button id="mic" class="control" disabled type="button"><i class="fa-solid fa-microphone" aria-hidden="true"></i><span>Mic</span></button>
-            <button id="camera" class="control" disabled type="button"><i class="fa-solid fa-video" aria-hidden="true"></i><span>Camera</span></button>
-            <button id="record" class="control" disabled type="button"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Record</span></button>
-            <button id="pause" class="control" type="button" hidden><i class="fa-solid fa-pause" aria-hidden="true"></i><span>Pause</span></button>
-            <span class="separator"></span>
-            <button id="hangup" class="button danger" disabled type="button"><i class="fa-solid fa-phone-slash" aria-hidden="true"></i><span>End call</span></button>
-          </div>
-          <p class="notice" id="notice" role="status"></p>
-        </section>
-
-        <aside class="contacts" aria-label="Contacts">
-          <header class="contacts-header"><div><h2>Contacts</h2><p id="online-count">0 online</p></div><i class="fa-solid fa-users" aria-hidden="true"></i></header>
-          <label class="search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="search" type="search" placeholder="Search contacts" aria-label="Search contacts"></label>
-          <ul id="contacts-list"></ul>
-          <p class="empty" id="empty-contacts">Contacts appear when people join Relay.</p>
-          <div class="contacts-footer"><button id="sound" class="text-button" type="button"><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Enable ringtone</span></button></div>
-        </aside>
-      </div>
-      <section id="recording-result" class="recording-result" hidden aria-label="Meeting recording">
-        <h2>Meeting recording</h2><a id="download" class="button primary" download>Download audio</a>
-        <button id="transcribe" class="button neutral" type="button">Transcribe</button><p id="transcript" role="status"></p>
-      </section>
-      <section id="assistant" class="recording-result" hidden aria-label="Meeting assistant">
-        <h2>Meeting assistant</h2>
-        <p>Questions and action items use this transcript. Voice questions send microphone audio for transcription.</p>
-        <div class="assistant-grid">
-          <section><h3>Ask about the meeting</h3>
-            <form id="question-form">
-              <label for="question">Your question</label>
-              <textarea id="question" required maxlength="1000" rows="2" placeholder="What did we agree on?"></textarea>
-              <button id="ask" class="button primary">Ask</button>
-              <button id="voice-question" class="button" type="button">Ask by voice</button>
-            </form>
-            <p id="ai-status" role="status"></p><p id="answer" aria-live="polite"></p>
-            <blockquote id="evidence"></blockquote><button id="read-answer" class="button" type="button" hidden>Read answer aloud</button>
-          </section>
-          <section><h3>Action items</h3>
-            <button id="find-actions" class="button" type="button">Find action items</button>
-            <p id="actions-status" role="status"></p><div id="items"></div>
-          </section>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#eff4f4" />
+    <title>Relay — Video calls</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="/workspace.css" />
+    <script defer src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/js/main.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Relay home"
+          ><span class="mark"><i class="fa-solid fa-video" aria-hidden="true"></i></span>Relay</a
+        >
+        <div class="session">
+          <span id="connection" class="connection"
+            ><span class="dot"></span><span id="connection-text">Connecting</span></span
+          >
+          <span id="self" class="avatar self" hidden></span>
         </div>
-      </section>
-    </main>
-  </div>
+      </header>
 
-  <dialog id="profile-dialog">
-    <form id="profile-form">
-      <span class="mark"><i class="fa-solid fa-video" aria-hidden="true"></i></span>
-      <h2>Join Relay</h2><p>Choose the name people will see when you call.</p>
-      <label for="name">Display name</label>
-      <input id="name" name="name" placeholder="e.g. Aman Singh" maxlength="40" autocomplete="nickname" required>
-      <button class="button primary" type="submit">Join workspace</button>
-      <p id="profile-error" role="status"></p>
-    </form>
-  </dialog>
-</body>
+      <main>
+        <div class="heading">
+          <h1>Call studio</h1>
+          <p>Pick a contact to start a one-to-one call.</p>
+        </div>
+        <div class="workspace">
+          <section class="call-panel" aria-label="Call workspace">
+            <header class="panel-header">
+              <div class="room">
+                <i class="fa-solid fa-video" aria-hidden="true"></i
+                ><span id="room-title">Call workspace</span>
+              </div>
+              <span id="call-state" class="state">Standby</span>
+            </header>
+
+            <div class="stage" id="stage">
+              <video
+                id="remote-video"
+                autoplay
+                playsinline
+                hidden
+                aria-label="Remote video"
+              ></video>
+              <div class="stage-content" id="stage-content">
+                <div class="orbit">
+                  <span id="call-avatar" class="hero-icon"
+                    ><i class="fa-solid fa-video" aria-hidden="true"></i
+                  ></span>
+                </div>
+                <h2 id="stage-title">Ready to connect</h2>
+                <p id="stage-detail">Your call will appear here.</p>
+                <div class="stage-actions" id="stage-actions" hidden>
+                  <button id="decline" class="button danger" type="button">Decline</button>
+                  <button id="accept" class="button primary" type="button">
+                    <i class="fa-solid fa-phone" aria-hidden="true"></i> Accept call
+                  </button>
+                </div>
+              </div>
+              <div class="self-video" id="self-preview" hidden>
+                <video id="local-video" autoplay playsinline muted aria-label="Your video"></video
+                ><span>You</span>
+              </div>
+              <button id="switch-view" type="button" hidden><span></span> ⇄</button>
+            </div>
+
+            <p id="peer-recording" role="status" aria-live="polite" aria-atomic="true"></p>
+            <div class="toolbar" aria-label="Call controls">
+              <button id="mic" class="control" disabled type="button">
+                <i class="fa-solid fa-microphone" aria-hidden="true"></i><span>Mic</span>
+              </button>
+              <button id="camera" class="control" disabled type="button">
+                <i class="fa-solid fa-video" aria-hidden="true"></i><span>Camera</span>
+              </button>
+              <button id="record" class="control" disabled type="button">
+                <i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Record</span>
+              </button>
+              <button id="pause" class="control" type="button" hidden>
+                <i class="fa-solid fa-pause" aria-hidden="true"></i><span>Pause</span>
+              </button>
+              <span class="separator"></span>
+              <button id="hangup" class="button danger" disabled type="button">
+                <i class="fa-solid fa-phone-slash" aria-hidden="true"></i><span>End call</span>
+              </button>
+            </div>
+            <p class="notice" id="notice" role="status"></p>
+          </section>
+
+          <aside class="contacts" aria-label="Contacts">
+            <header class="contacts-header">
+              <div>
+                <h2>Contacts</h2>
+                <p id="online-count">0 online</p>
+              </div>
+              <i class="fa-solid fa-users" aria-hidden="true"></i>
+            </header>
+            <label class="search"
+              ><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i
+              ><input
+                id="search"
+                type="search"
+                placeholder="Search contacts"
+                aria-label="Search contacts"
+            /></label>
+            <ul id="contacts-list"></ul>
+            <p class="empty" id="empty-contacts">Contacts appear when people join Relay.</p>
+            <div class="contacts-footer">
+              <button id="sound" class="text-button" type="button">
+                <i class="fa-solid fa-bell" aria-hidden="true"></i><span>Enable ringtone</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+        <section
+          id="recording-result"
+          class="recording-result"
+          hidden
+          aria-label="Meeting recording"
+        >
+          <h2>Meeting recording</h2>
+          <a id="download" class="button primary" download>Download audio</a>
+          <button id="transcribe" class="button neutral" type="button">Transcribe</button>
+          <p id="transcript" role="status"></p>
+        </section>
+        <section id="assistant" class="recording-result" hidden aria-label="Meeting assistant">
+          <h2>Meeting assistant</h2>
+          <p>
+            Questions and action items use this transcript. Voice questions send microphone audio
+            for transcription.
+          </p>
+          <div class="assistant-grid">
+            <section>
+              <h3>Ask about the meeting</h3>
+              <form id="question-form">
+                <label for="question">Your question</label>
+                <textarea
+                  id="question"
+                  required
+                  maxlength="1000"
+                  rows="2"
+                  placeholder="What did we agree on?"
+                ></textarea>
+                <button id="ask" class="button primary">Ask</button>
+                <button id="voice-question" class="button" type="button">Ask by voice</button>
+              </form>
+              <p id="ai-status" role="status"></p>
+              <p id="answer" aria-live="polite"></p>
+              <blockquote id="evidence"></blockquote>
+              <button id="read-answer" class="button" type="button" hidden>
+                Read answer aloud
+              </button>
+            </section>
+            <section>
+              <h3>Action items</h3>
+              <button id="find-actions" class="button" type="button">Find action items</button>
+              <p id="actions-status" role="status"></p>
+              <div id="items"></div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="profile-dialog">
+      <form id="profile-form">
+        <span class="mark"><i class="fa-solid fa-video" aria-hidden="true"></i></span>
+        <h2>Join Relay</h2>
+        <p>Choose the name people will see when you call.</p>
+        <label for="name">Display name</label>
+        <input
+          id="name"
+          name="name"
+          placeholder="e.g. Aman Singh"
+          maxlength="40"
+          autocomplete="nickname"
+          required
+        />
+        <button class="button primary" type="submit">Join workspace</button>
+        <p id="profile-error" role="status"></p>
+      </form>
+    </dialog>
+  </body>
 </html>

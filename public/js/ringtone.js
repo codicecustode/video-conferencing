@@ -7,7 +7,10 @@ export function createRingtone(onEnabled) {
 
   function pulse() {
     if (context?.state !== "running") return;
-    for (const [frequency, delay] of [[620, 0], [780, 0.25]]) {
+    for (const [frequency, delay] of [
+      [620, 0],
+      [780, 0.25],
+    ]) {
       const tone = context.createOscillator();
       const volume = context.createGain();
       const start = context.currentTime + delay;

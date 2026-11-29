@@ -20,7 +20,8 @@ export function attachLobby(io, profiles, iceServers) {
   }
 
   function send(call, event, payload) {
-    for (const id of [call.caller, call.callee]) sockets.get(id)?.emit(event, { id: call.id, ...payload });
+    for (const id of [call.caller, call.callee])
+      sockets.get(id)?.emit(event, { id: call.id, ...payload });
   }
 
   function end(call, reason, by) {
@@ -41,7 +42,8 @@ export function attachLobby(io, profiles, iceServers) {
         let token;
         if (!profile) {
           const name = typeof data?.name === "string" ? data.name.trim().replace(/\s+/gu, " ") : "";
-          if (!name || name.length > 40) return respond({ error: "Enter a name between 1 and 40 characters." });
+          if (!name || name.length > 40)
+            return respond({ error: "Enter a name between 1 and 40 characters." });
           ({ profile, token } = await profiles.create(name));
         }
         if (!socket.connected) return;
@@ -67,9 +69,11 @@ export function attachLobby(io, profiles, iceServers) {
     socket.on("call:start", (target, respond) => {
       if (typeof respond !== "function") return;
       const caller = socket.data.profile?.id;
-      if (!caller || caller === target) return respond({ error: "Choose another contact to call." });
+      if (!caller || caller === target)
+        return respond({ error: "Choose another contact to call." });
       if (!sockets.has(target)) return respond({ error: "This contact is offline." });
-      if (calls.has(target) || calls.has(caller)) return respond({ error: "One of you is already in a call." });
+      if (calls.has(target) || calls.has(caller))
+        return respond({ error: "One of you is already in a call." });
 
       const call = { id: randomUUID(), caller, callee: target, phase: "ringing" };
       call.timer = setTimeout(() => end(call, "missed"), ringDuration);
@@ -97,7 +101,9 @@ export function attachLobby(io, profiles, iceServers) {
       if (data.description?.type === (sender === call.caller ? "offer" : "answer")) {
         sockets.get(peer)?.emit("call:signal", { id: call.id, description: data.description });
       } else if (["recording", "paused", "stopped"].includes(data.recordingState)) {
-        sockets.get(peer)?.emit("call:signal", { id: call.id, recordingState: data.recordingState });
+        sockets
+          .get(peer)
+          ?.emit("call:signal", { id: call.id, recordingState: data.recordingState });
       } else if (typeof data.cameraOff === "boolean") {
         sockets.get(peer)?.emit("call:signal", { id: call.id, cameraOff: data.cameraOff });
       } else if (data.candidate && typeof data.candidate.candidate === "string") {

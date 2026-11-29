@@ -41,8 +41,10 @@ export function setMeetingTranscript(text) {
 
 async function request(mode, data, signal) {
   const response = await fetch("/meeting-ai/" + mode, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transcript, ...data }), signal,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, ...data }),
+    signal,
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "The request failed. Please try again.");
@@ -52,7 +54,11 @@ async function request(mode, data, signal) {
 function actionCard(item) {
   const card = document.createElement("form");
   card.className = "action-card";
-  for (const [key, title] of [["task", "Task"], ["owner", "Owner"], ["due", "Due"]]) {
+  for (const [key, title] of [
+    ["task", "Task"],
+    ["owner", "Owner"],
+    ["due", "Due"],
+  ]) {
     const label = document.createElement("label");
     label.textContent = title;
     const input = document.createElement("input");
@@ -75,7 +81,9 @@ function actionCard(item) {
   card.onsubmit = (event) => {
     event.preventDefault();
     const kept = keep.textContent === "Keep";
-    card.querySelectorAll("input").forEach((input) => { input.readOnly = kept; });
+    card.querySelectorAll("input").forEach((input) => {
+      input.readOnly = kept;
+    });
     keep.textContent = kept ? "Edit" : "Keep";
     card.dataset.kept = String(kept);
   };
@@ -92,7 +100,9 @@ element("find-actions").onclick = async () => {
     const { items } = await request("actions", {}, signal);
     if (signal.aborted) return;
     element("items").replaceChildren(...items.map(actionCard));
-    element("actions-status").textContent = items.length ? "Review the suggestions below." : "No explicit commitments found.";
+    element("actions-status").textContent = items.length
+      ? "Review the suggestions below."
+      : "No explicit commitments found.";
     if (items.length) button.hidden = true;
   } catch (error) {
     if (!signal.aborted) element("actions-status").textContent = error.message;
@@ -138,7 +148,10 @@ element("question-form").onsubmit = (event) => {
 element("read-answer").onclick = () => speak(element("answer").textContent);
 
 element("voice-question").onclick = async () => {
-  if (listening) { stopMic(); return; }
+  if (listening) {
+    stopMic();
+    return;
+  }
   const { signal } = session;
   let stream;
   let timer;
@@ -150,7 +163,9 @@ element("voice-question").onclick = async () => {
     const recorder = new MediaRecorder(stream);
     voice = recorder;
     const chunks = [];
-    recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data); };
+    recorder.ondataavailable = ({ data }) => {
+      if (data.size) chunks.push(data);
+    };
     const captured = new Promise((resolve, reject) => {
       recorder.onstop = resolve;
       recorder.onerror = () => reject(new Error("Microphone recording failed."));
@@ -159,7 +174,9 @@ element("voice-question").onclick = async () => {
     listening = true;
     setAsking(true);
     element("ai-status").textContent = "Listening. Choose Finish question when you’re done.";
-    timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 60000);
+    timer = setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, 60000);
     await captured;
     clearTimeout(timer);
     stream.getTracks().forEach((track) => track.stop());
@@ -174,15 +191,24 @@ element("voice-question").onclick = async () => {
     const response = await fetch("/transcript", { method: "POST", body: form, signal });
     const result = await response.json();
     if (signal.aborted) return;
-    if (!response.ok || !result.text?.trim()) throw new Error(result.error || "No speech detected. Try again or type a question.");
+    if (!response.ok || !result.text?.trim())
+      throw new Error(result.error || "No speech detected. Try again or type a question.");
     element("question").value = result.text;
     await ask(result.text, true, signal);
   } catch (error) {
-    if (!signal.aborted) element("ai-status").textContent = error.name === "NotAllowedError" ? "Microphone access was denied. You can type your question." : error.message;
+    if (!signal.aborted)
+      element("ai-status").textContent =
+        error.name === "NotAllowedError"
+          ? "Microphone access was denied. You can type your question."
+          : error.message;
   } finally {
     clearTimeout(timer);
     stream?.getTracks().forEach((track) => track.stop());
-    if (!signal.aborted) { listening = false; voice = null; setAsking(false); }
+    if (!signal.aborted) {
+      listening = false;
+      voice = null;
+      setAsking(false);
+    }
   }
 };
 

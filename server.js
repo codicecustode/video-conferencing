@@ -35,7 +35,10 @@ app.post("/transcript", upload.single("audioFile"), async (req, res) => {
     res.json({ text: await transcribe(req.file.buffer) });
   } catch (error) {
     console.error("Local transcription failed", error.code || error.name);
-    res.status(503).json({ error: "Local transcription could not finish. Check the speech model setup or try a shorter recording." });
+    res.status(503).json({
+      error:
+        "Local transcription could not finish. Check the speech model setup or try a shorter recording.",
+    });
   }
 });
 
