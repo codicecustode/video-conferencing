@@ -140,7 +140,7 @@ socket.on("call:ended", ({ id, reason, by }) => {
   if (call?.id !== id) return;
   const messages = {
     declined: by === profile.id ? "You declined the call." : "Call declined.",
-    ended: "Call ended.",
+    ended: by === profile.id ? "You ended the call." : call.peer.name + " ended the call.",
     failed: "Connection failed. Try calling again.",
     offline: call.peer.name + " went offline.",
     missed: "No answer from " + (call.caller ? call.peer.name : "you") + ".",
@@ -178,6 +178,7 @@ async function connect(session) {
     },
     onState(state) {
       if (call !== session) return;
+      if (state === "disconnected") notice("Connection interrupted. Reconnecting to " + session.peer.name + "…");
       if (state === "failed") fail(session, "Connection lost. Try calling again.");
       if (state === "connected") {
         session.phase = "connected";
