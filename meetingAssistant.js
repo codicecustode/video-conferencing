@@ -1,3 +1,4 @@
+import { groq, sendAIError } from "./groq.js";
 import express from "express";
 
 const string = { type: "string" };
@@ -40,16 +41,11 @@ meetingAssistant.post("/:mode", async (req, res) => {
   }
   try {
     const { schema, instruction } = modes[mode];
-    const response = await fetch("http://127.0.0.1:11434/api/chat", {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(180000),
-      body: JSON.stringify({
-        model: process.env.MEETING_AI_MODEL || "qwen2.5:1.5b",
-        stream: false,
-        format: schema,
-        options: { temperature: 0 },
+    const result = await groq(
+      "chat/completions",
+      JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        response_format: { type: "json_schema", json_schema: { name: mode, strict: true, schema } },
         messages: [
           {
             role: "system",
@@ -66,10 +62,9 @@ meetingAssistant.post("/:mode", async (req, res) => {
           },
         ],
       }),
-    });
-    if (!response.ok) throw new Error("Ollama returned " + response.status);
-    const result = await response.json();
-    const data = JSON.parse(result.message.content);
+      { "Content-Type": "application/json" },
+    );
+    const data = JSON.parse(result.choices[0].message.content);
     const supported = (quote) =>
       typeof quote === "string" && quote.trim() && transcript.includes(quote);
     if (mode === "actions")
@@ -77,13 +72,9 @@ meetingAssistant.post("/:mode", async (req, res) => {
         items: data.items.filter((entry) => entry.task.trim() && supported(entry.quote)),
       });
     if (!supported(data.quote))
-      return res.json({ answer: "I couldn’t find an answer in this transcript.", quote: "" });
+      return res.json({ answer: "I couldnâ€™t find an answer in this transcript.", quote: "" });
     res.json({ answer: data.answer, quote: data.quote });
   } catch (error) {
-    console.error("Meeting assistant request failed", error.status || error.name);
-    res.status(503).json({
-      error:
-        "Local meeting AI could not respond. Check that Ollama is running with the configured model.",
-    });
+    sendAIError(res, error);
   }
 });

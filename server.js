@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import multer from "multer";
-import { transcribe } from "./localSpeech.js";
+import { groq, sendAIError } from "./groq.js";
 import { Server } from "socket.io";
 import { attachLobby } from "./lobby.js";
 import { meetingAssistant } from "./meetingAssistant.js";
@@ -32,13 +32,17 @@ const upload = multer({ limits: { fileSize: 24 * 1024 * 1024, files: 1 } });
 app.post("/transcript", upload.single("audioFile"), async (req, res) => {
   if (!req.file?.size) return res.status(400).json({ error: "An audio recording is required." });
   try {
-    res.json({ text: await transcribe(req.file.buffer) });
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([req.file.buffer], { type: req.file.mimetype }),
+      req.file.originalname,
+    );
+    form.append("model", "whisper-large-v3-turbo");
+    const result = await groq("audio/transcriptions", form);
+    res.json({ text: result.text });
   } catch (error) {
-    console.error("Local transcription failed", error.code || error.name);
-    res.status(503).json({
-      error:
-        "Local transcription could not finish. Check the speech model setup or try a shorter recording.",
-    });
+    sendAIError(res, error);
   }
 });
 
