@@ -141,6 +141,6 @@ Ask a question by typing or choose **Ask by voice**, speak, then choose **Finish
 
 ### Hosted AI setup
 
-Create a key in the [Groq Console](https://console.groq.com/keys) using a Free Plan organization. Set `GROQ_API_KEY` in the server environment or the project's ignored `.env` file and restart the server. No Python installation or model download is required. Relay sends audio to Whisper Large V3 Turbo and transcripts and questions to GPT-OSS 20B on Groq. Your browser reads answers aloud. Calls and recording work without a key.
+Create a key in the [Groq Console](https://console.groq.com/keys) using a Free Plan organization. Set `GROQ_API_KEY` in the server environment or the project's ignored `.env` file and restart the server. No Python installation or model download is required. Relay sends audio to Whisper Large V3 Turbo and transcripts and questions to GPT-OSS 20B on Groq. Your browser reads answers aloud. Calls work without a key. Recording is enabled when the server has a Groq API key configured. Provider authentication and quota errors are reported when transcription is requested.
 
 The account's Groq plan determines billing and quotas. Stay on the Free Plan for free usage. See [Groq rate limits](https://console.groq.com/docs/rate-limits).

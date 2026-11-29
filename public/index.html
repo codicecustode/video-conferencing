@@ -84,7 +84,7 @@
               <button id="camera" class="control" disabled type="button">
                 <i class="fa-solid fa-video" aria-hidden="true"></i><span>Camera</span>
               </button>
-              <button id="record" class="control" disabled type="button">
+              <button id="record" class="control" type="button">
                 <i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Record</span>
               </button>
               <button id="pause" class="control" type="button" hidden>
@@ -177,6 +177,13 @@
       </main>
     </div>
 
+    <dialog id="feature-dialog" aria-labelledby="feature-title" aria-describedby="feature-message">
+      <form method="dialog">
+        <h2 id="feature-title"></h2>
+        <p id="feature-message"></p>
+        <button class="button primary" autofocus>Got it</button>
+      </form>
+    </dialog>
     <dialog id="profile-dialog">
       <form id="profile-form">
         <span class="mark"><i class="fa-solid fa-video" aria-hidden="true"></i></span>

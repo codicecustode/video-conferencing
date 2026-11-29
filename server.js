@@ -26,6 +26,9 @@ if (process.env.TURN_URL && process.env.TURN_USERNAME && process.env.TURN_PASSWO
 
 app.use(express.static(join(root, "public")));
 app.use("/meeting-ai", meetingAssistant);
+app.get("/features/recording", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ enabled: Boolean(process.env.GROQ_API_KEY?.trim()) });
+});
 attachLobby(io, profiles, iceServers);
 
 const upload = multer({ limits: { fileSize: 24 * 1024 * 1024, files: 1 } });

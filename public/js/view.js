@@ -70,7 +70,7 @@ const stages = {
   connected: ["In call", "Camera off", "Youâ€™re connected. Audio can continue."],
 };
 
-export function showCall(call, canRecord) {
+export function showCall(call) {
   const phase = call?.phase || "idle";
   const [label, title, detail] = stages[phase];
   const callState = element("call-state");
@@ -87,7 +87,6 @@ export function showCall(call, canRecord) {
   element("hangup").disabled = !call || phase === "incoming";
   element("hangup").querySelector("span").textContent =
     phase === "outgoing" ? "Cancel call" : "End call";
-  element("record").disabled = !canRecord;
   const remoteVideo = element("remote-video");
   const remoteTrack = remoteVideo.srcObject?.getVideoTracks()[0];
   remoteVideo.hidden =

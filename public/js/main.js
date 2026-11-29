@@ -42,7 +42,7 @@ function render() {
     !signedIn || Boolean(call) || starting,
     dial,
   );
-  showCall(call, Boolean(recording || (call?.phase === "connected" && remoteVideo.srcObject)));
+  showCall(call);
   ringtone.setRinging(call?.phase === "incoming");
 }
 
@@ -274,14 +274,60 @@ for (const [id, kind] of [
   };
 }
 
-element("record").onclick = () => {
+function featureNotice(title, message) {
+  element("feature-title").textContent = title;
+  element("feature-message").textContent = message;
+  const dialog = element("feature-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+let checkingRecording = false;
+element("record").onclick = async () => {
   if (recording) {
     if (recording.recorder.state !== "inactive") recording.recorder.stop();
     return;
   }
-  if (!localVideo.srcObject || !remoteVideo.srcObject) return;
+  if (checkingRecording) return;
+  if (call?.phase !== "connected") {
+    featureNotice("Recording unavailable", "Connect to a call before starting a recording.");
+    return;
+  }
+  if (!window.MediaRecorder || !window.AudioContext) {
+    featureNotice("Recording unavailable", "This browser does not support audio recording.");
+    return;
+  }
+  const session = call;
+  checkingRecording = true;
   try {
-    const session = call;
+    let enabled;
+    try {
+      const response = await fetch("/features/recording", { signal: AbortSignal.timeout(6000) });
+      if (!response.ok) throw new Error();
+      enabled = (await response.json()).enabled === true;
+    } catch {
+      if (call === session)
+        featureNotice("Recording unavailable", "Could not reach the recording service. Try again.");
+      return;
+    }
+    if (call !== session || session.phase !== "connected") return;
+    if (!enabled) {
+      featureNotice(
+        "Recording is not enabled",
+        "Ask the host to configure the Groq API key and restart Relay.",
+      );
+      return;
+    }
+    if (
+      ![localVideo.srcObject, remoteVideo.srcObject].every((stream) =>
+        stream?.getAudioTracks().some((track) => track.readyState === "live"),
+      )
+    ) {
+      featureNotice(
+        "Recording unavailable",
+        "Call audio is not ready yet. Try again once both participants are connected.",
+      );
+      return;
+    }
     recording = createRecording([localVideo.srcObject, remoteVideo.srcObject]);
     const announce = (recordingState) => {
       if (call === session) socket.emit("call:signal", { id: session.id, recordingState });
@@ -305,7 +351,9 @@ element("record").onclick = () => {
         element("transcript").textContent = "";
         element("recording-result").hidden = false;
       })
-      .catch(() => notice("The recording could not be saved."))
+      .catch(() =>
+        featureNotice("Recording failed", "The recording could not be saved. Please try again."),
+      )
       .finally(() => {
         announce("stopped");
         recording = null;
@@ -314,7 +362,9 @@ element("record").onclick = () => {
         render();
       });
   } catch {
-    notice("Recording is unavailable in this browser.");
+    featureNotice("Recording unavailable", "Your browser could not start the audio recorder.");
+  } finally {
+    checkingRecording = false;
   }
 };
 
@@ -345,6 +395,7 @@ element("transcribe").onclick = async () => {
     if (source !== recordingBlob) return;
     if (response.ok && result.text?.trim()) setMeetingTranscript(result.text);
     output.textContent = result.text || result.error || "No speech was detected.";
+    if (!response.ok) featureNotice("Transcription unavailable", output.textContent);
   } catch {
     if (source === recordingBlob)
       output.textContent = "Transcription is unavailable. You can still download your recording.";
