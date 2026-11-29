@@ -1,146 +1,54 @@
+# Relay
 
-  # 🎥 AI-Powered Video Conferencing App
+Relay is a browser-based workspace for one-to-one video calls. Call a contact by name, record the conversation as audio, and use the transcript to review commitments or ask a follow-up question.
 
-  A real-time video conferencing web application built using WebRTC, Socket.IO, and Node.js, enhanced with hosted transcription, action items and voice Q&A.
+![Relay call studio showing an online contact, the video stage, and call controls](docs/images/relay-call-studio.webp)
 
-  ---
+## Run locally
 
-  ## 🚀 Features
+Use Node.js 22 or newer with npm. From the project directory, run:
 
-  ### 🔹 Real-Time Communication
-  - Peer-to-peer video & audio calls using WebRTC
-  - Socket.IO signaling server
-  - STUN + TURN (coturn) support
-  - Named contacts with online, offline, and in-call status
-  - Incoming call ringtone, accept/decline controls, and unanswered call timeout
-  - Camera and microphone activate after the call is accepted
+```sh
+npm ci
+npm run dev
+```
 
-  ### 🔹 Media Controls
-  - Mute / unmute microphone
-  - Enable / disable camera
-  - Local preview during the call
+Open [localhost:3000](http://localhost:3000/) and enter a display name. To try both sides of a call on one computer, join from a second browser profile or private window under a different name.
 
-  ### 🔹 Meeting Recording
-  - Record combined audio (local + remote)
-  - Pause & resume recording
-  - Export as `.webm`
+1. Choose an online contact and click **Call**. The recipient sees the caller’s name and can accept or decline. Select **Enable ringtone** if the browser needs an interaction before playing sound.
+2. After acceptance, allow camera and microphone access. Click or tap the small video preview to switch who appears on your main stage. Each participant controls their own layout.
+3. Use **End call** to hang up. The other participant sees who ended the call, and the contacts list updates when someone goes offline.
 
-  ### 🔹 AI Transcription
-  - Hosted speech recognition with Groq Whisper
-  - Meeting Q&A and action items generated with Groq
+## Recording and meeting AI
 
-  ---
+Video calls work without an API key. To enable recording and AI features, create a key for a Groq Free Plan organization, put it in a `.env` file beside `server.js`, and restart Relay. Keep the key on the server. [Groq API keys](https://console.groq.com/keys) · [Free-plan usage limits](https://console.groq.com/docs/rate-limits)
 
-  ## 🧠 Tech Stack
+```dotenv
+GROQ_API_KEY=your_groq_key_here
+```
 
-  **Frontend**
-  - HTML, CSS, JavaScript (ES Modules)
-  - WebRTC, MediaRecorder API
-  - Socket.IO Client
+| Action | What happens |
+| --- | --- |
+| **Record** | Captures both participants’ audio in the browser. The other participant sees when recording starts, pauses, resumes, or stops. If recording is unavailable, Relay explains why. |
+| **Download audio** | Saves the completed recording to your device. |
+| **Transcribe** | Sends the audio through the Relay server to Groq’s Whisper Large V3 Turbo. The transcript unlocks the meeting assistant. |
+| **Find action items** | Suggests tasks with supporting transcript excerpts. Review the owner and due date, then keep, edit, or dismiss each suggestion. |
+| **Ask by voice** | Records a short question until you choose **Finish question** or one minute elapses. Relay transcribes it, asks GPT-OSS 20B on Groq to answer from the meeting transcript, and reads the reply aloud when browser speech playback is available. You can also type a question. |
 
-  **Backend**
-  - Node.js (ESM)
-  - Express
-  - Socket.IO
-  - Multer
-  - Groq hosted inference
+A configured key enables the recording control. Groq validates the key and applies the account’s quota when Relay makes an AI request. Reviewed action items stay in the current page session.
 
-  **Infrastructure**
-  - STUN (Google)
-  - TURN (Coturn)
+## Deployment
 
-  ```
+Serve Relay over HTTPS for camera and microphone access outside localhost. Configure a TURN relay for calls between participants whose networks block direct WebRTC connections.
 
-  ## 📂 Project Structure
+| Environment variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP listening port. Defaults to `3000`. |
+| `TURN_URL`, `TURN_USERNAME`, `TURN_PASSWORD` | Connection details for your TURN relay. Set all three together. |
+| `PROFILES_FILE` | Writable path for saved contact profiles. Defaults to `.profiles.json` in the project directory. Use persistent storage across deployments. |
 
-  video-conferencing/
-  ├── public/
-  │   ├── index.html
-  │   └── js/
-  │       ├── main.js
-  │       ├── audioRecorder.js
-  │       └── socket.io.js
-  ├── server.js
-  ├── groq.js
-  ├── package.json
-  ├── .gitignore
-  └── README.md
+The frontend uses browser JavaScript, WebRTC, and MediaRecorder. The Node.js server uses Express for the web and AI endpoints and Socket.IO for presence and call signaling. The profile store is designed for a single server process.
 
-  ```
+## Author and license
 
-  ## ⚙️ Environment Variables
-
-  PORT=3000  
-
-  TURN_URL=turn:your-turn-server:3478  
-  TURN_USERNAME=your_turn_username  
-  TURN_PASSWORD=your_turn_password  
-
-
-  ---
-
-  ## 🛠️ Setup
-
-  npm install  
-  npm run dev  
-
-  Open http://localhost:3000 and enter a display name. Open a second browser profile or a private window to test calls with a different name. The same browser profile remembers your name and uses one active tab. Click **Enable ringtone** on a returning visit if your browser requires a fresh interaction for sound. Camera and microphone access require HTTPS when running outside localhost.
-
-  The server stores profiles in `.profiles.json` by default. Set `PROFILES_FILE` to a writable path to keep contacts across server restarts or deployments. The JSON store is designed for a single server process.
-
-  ---
-
-  ## 🎙️ Recording & Transcription Flow
-
-  1. Start recording during a call
-  2. Local + remote audio merged
-  3. Audio uploaded to `/transcript`
-  4. The server sends the recording to Groq for transcription
-  5. Transcript returned as JSON
-
-  ---
-
-  ## 🔌 API
-
-  POST /transcript  
-  multipart/form-data → audioFile  
-
-  Response:
-  {
-    "text": "Transcribed meeting text"
-  }
-
-  ---
-
-  ## 🧪 TODO
-
-  - UI for meeting summaries
-  - Auto-summarization
-  - Multi-user calls
-  - Chat support
-  - Persistent meeting history
-
-  ---
-
-  ## 👨‍💻 Author
-
-  Aman Kumar Singh  
-  Backend Engineer | Node.js | WebRTC | AI Systems
-
-  ---
-
-  ## 📄 License
-
-  ISC License
-
-## Meeting assistant
-
-After recording a call, choose **Transcribe** to unlock the assistant. **Find action items** extracts commitments with supporting excerpts. Review the task, owner and due date, then keep, edit or dismiss the suggestion. Reviewed items stay in the current page session.
-
-Ask a question by typing or choose **Ask by voice**, speak, then choose **Finish question**. Relay sends the short audio clip for transcription and uses the meeting transcript to answer. Voice questions end automatically after one minute. The browser reads voice answers aloud when speech synthesis is available. Typed questions also have a read-aloud control.
-
-### Hosted AI setup
-
-Create a key in the [Groq Console](https://console.groq.com/keys) using a Free Plan organization. Set `GROQ_API_KEY` in the server environment or the project's ignored `.env` file and restart the server. No Python installation or model download is required. Relay sends audio to Whisper Large V3 Turbo and transcripts and questions to GPT-OSS 20B on Groq. Your browser reads answers aloud. Calls work without a key. Recording is enabled when the server has a Groq API key configured. Provider authentication and quota errors are reported when transcription is requested.
-
-The account's Groq plan determines billing and quotas. Stay on the Free Plan for free usage. See [Groq rate limits](https://console.groq.com/docs/rate-limits).
+Aman Kumar Singh · ISC
