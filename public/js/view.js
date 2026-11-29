@@ -81,7 +81,24 @@ export function showCall(call, canRecord) {
   const remoteVideo = element("remote-video");
   const remoteTrack = remoteVideo.srcObject?.getVideoTracks()[0];
   remoteVideo.hidden = phase !== "connected" || !remoteTrack || remoteTrack.muted || call.remoteCameraOff;
-  element("stage-content").hidden = !remoteVideo.hidden;
+  const showSelf = phase === "connected" && Boolean(call.showSelf);
+  const localVisible = Boolean(element("local-video").srcObject?.getVideoTracks()[0]?.enabled);
+  const stage = element("stage");
+  stage.classList.toggle("self-on-stage", showSelf);
+  element("stage-content").hidden = showSelf ? localVisible : !remoteVideo.hidden;
+  if (showSelf && !localVisible) {
+    avatar.textContent = "You";
+    element("stage-title").textContent = "Your camera is off";
+  }
+  const swap = element("switch-view");
+  swap.hidden = phase !== "connected";
+  if (!swap.hidden) {
+    const next = showSelf ? call.peer.name : "You";
+    swap.querySelector("span").textContent = next;
+    swap.title = showSelf ? "Show " + next + " on the main stage" : "Show yourself on the main stage";
+    swap.setAttribute("aria-label", swap.title);
+    swap.classList.toggle("camera-off", showSelf ? remoteVideo.hidden : !localVisible);
+  }
   for (const [id, kind, icon, text] of [["mic", "audio", "microphone", "Mic"], ["camera", "video", "video", "Camera"]]) {
     const track = element("local-video").srcObject?.getTracks().find((item) => item.kind === kind);
     const button = element(id);
@@ -90,5 +107,5 @@ export function showCall(call, canRecord) {
     button.setAttribute("aria-label", text + (track ? (track.enabled ? " on" : " off") : ""));
     button.firstElementChild.className = "fa-solid fa-" + icon + (track && !track.enabled ? "-slash" : "");
   }
-  element("self-preview").hidden = !element("local-video").srcObject?.getVideoTracks()[0]?.enabled;
+  element("self-preview").hidden = !localVisible;
 }

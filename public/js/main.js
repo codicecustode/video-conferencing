@@ -237,6 +237,12 @@ element("accept").onclick = () => {
   if (call?.phase === "incoming") socket.emit("call:accept", call.id);
 };
 
+element("switch-view").onclick = () => {
+  if (call?.phase !== "connected") return;
+  call.showSelf = !call.showSelf;
+  render();
+};
+
 function hangUp() {
   if (call) socket.emit("call:end", call.id);
 }
