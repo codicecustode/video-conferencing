@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import multer from "multer";
-import OpenAI, { toFile } from "openai";
+import { transcribe } from "./localSpeech.js";
 import { Server } from "socket.io";
 import { attachLobby } from "./lobby.js";
 import { meetingAssistant } from "./meetingAssistant.js";
@@ -31,19 +31,11 @@ attachLobby(io, profiles, iceServers);
 const upload = multer({ limits: { fileSize: 24 * 1024 * 1024, files: 1 } });
 app.post("/transcript", upload.single("audioFile"), async (req, res) => {
   if (!req.file?.size) return res.status(400).json({ error: "An audio recording is required." });
-  if (!process.env.OPENAI_API_KEY) {
-    return res.status(503).json({ error: "Transcription is unavailable. Your recording can still be downloaded." });
-  }
   try {
-    const client = new OpenAI();
-    const transcript = await client.audio.transcriptions.create({
-      file: await toFile(req.file.buffer, req.file.originalname, { type: req.file.mimetype }),
-      model: "gpt-4o-transcribe",
-    });
-    res.json({ text: transcript.text });
+    res.json({ text: await transcribe(req.file.buffer) });
   } catch (error) {
-    console.error("Transcription failed", error.status || error.name);
-    res.status(502).json({ error: "Transcription failed. Your recording is ready to download." });
+    console.error("Local transcription failed", error.code || error.name);
+    res.status(503).json({ error: "Local transcription could not finish. Check the speech model setup or try a shorter recording." });
   }
 });
 

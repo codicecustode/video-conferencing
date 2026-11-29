@@ -2,3 +2,5 @@
 /.env
 /.profiles.json
 /.profiles.json.tmp
+/.venv/
+/.models/
